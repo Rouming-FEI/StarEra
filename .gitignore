@@ -1,0 +1,32 @@
+# Unity generated directories
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Bb]uild/
+/[Bb]uilds/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+
+# Generated IDE files
+/.vs/
+/.idea/
+/*.csproj
+/*.sln
+/*.slnx
+/*.user
+/*.userprefs
+
+# Local secrets
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.keystore
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini

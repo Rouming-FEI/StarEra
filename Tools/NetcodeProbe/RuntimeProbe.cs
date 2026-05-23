@@ -116,6 +116,8 @@ namespace StarEra.NetcodeProbe
                 Check(snapshotProbe.ValidSampleCount >= 4 && snapshotProbe.DistinctPositions >= 4,
                     "raw snapshot history has four distinct positions");
                 Check(snapshotProbe.InterpolationPassed, "four-point time-based interpolation");
+                Check(ImportanceProbe.Validate(worlds, first, second, Step),
+                    "group frequency follows each observer without starvation");
                 Debug.Log($"[NetcodeProbe] PASS {checks} checks; history={snapshotProbe.ValidSampleCount}");
                 exit = 0;
             }

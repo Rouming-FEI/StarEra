@@ -1,0 +1,69 @@
+{
+  "actualDate": "2026-10-04",
+  "timezone": "Asia/Shanghai",
+  "editor": "6000.3.10f1",
+  "sourceRevision": "5ec60b32b02523f4f347914a1ebcf00a294130cc",
+  "execution": "Editor batchmode, one process, one server World and two client Worlds, UDP sockets",
+  "unityExitCode": 0,
+  "checkCount": 8,
+  "validHistorySamples": 32,
+  "packages": {
+    "com.unity.netcode": "1.14.3",
+    "com.unity.entities": "1.4.4",
+    "com.unity.transport": "2.6.0",
+    "com.unity.burst": "1.8.28",
+    "com.unity.collections": "2.6.4",
+    "com.unity.test-framework": "1.6.0"
+  },
+  "groupUpdateCounts": {
+    "framesPerWindow": 160,
+    "initial": [
+      [
+        160,
+        10
+      ],
+      [
+        10,
+        160
+      ]
+    ],
+    "swapped": [
+      [
+        10,
+        160
+      ],
+      [
+        160,
+        10
+      ]
+    ],
+    "measurement": "entity snapshot history updates, not packet counts or bytes",
+    "snapshotTargetBytes": 256,
+    "bandwidthSaturationTest": false
+  },
+  "log": ".git/experiments/netcode-runtime.log",
+  "logSha256": "e3ba1074fa39ffef19fd77ee64504ab68c7751738b06c23616e1eab39e3e1b65",
+  "exceptionAndNativeLeakScan": "PASS",
+  "completionLines": [
+    "[NetcodeProbe] PASS UDP listen",
+    "[NetcodeProbe] PASS two UDP connections",
+    "[NetcodeProbe] PASS per-observer relevancy",
+    "[NetcodeProbe] PASS irrelevant despawn preserves server entity",
+    "[NetcodeProbe] PASS re-enter AOI restores ghost",
+    "[NetcodeProbe] PASS raw snapshot history has four distinct positions",
+    "[NetcodeProbe] PASS four-point time-based interpolation",
+    "[NetcodeProbe] Group receipts initial A=160/10 B=10/160; swapped A=10/160 B=160/10",
+    "[NetcodeProbe] PASS group frequency follows each observer without starvation",
+    "[NetcodeProbe] PASS 8 checks; history=32"
+  ],
+  "notVerified": [
+    "IL2CPP Player",
+    "32 connections and 200-500 entities",
+    "quadtree and hysteresis state machine",
+    "loss/jitter/reordering injection",
+    "render timeline Jitter Buffer integration",
+    "parallel sampling safety and performance",
+    "measured bandwidth savings",
+    "movement/visibility weighting"
+  ]
+}

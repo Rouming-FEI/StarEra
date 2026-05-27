@@ -1,0 +1,57 @@
+using System.Linq;
+using UnityEditor;
+using UnityEditor.PackageManager;
+using UnityEditor.PackageManager.Requests;
+using UnityEngine;
+
+namespace StarEra.Editor
+{
+    public static class ProjectBootstrap
+    {
+        private static AddAndRemoveRequest request;
+        private static double deadline;
+
+        public static void ImportAndSave()
+        {
+            AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[StarEra.Setup] Imported and saved with Unity {Application.unityVersion}");
+            EditorApplication.Exit(0);
+        }
+
+        public static void InstallDependencies()
+        {
+            deadline = EditorApplication.timeSinceStartup + 600;
+            request = Client.AddAndRemove(new[]
+            {
+                "com.unity.mathematics@1.3.3",
+                "com.unity.test-framework@1.6.0"
+            });
+            EditorApplication.update += Poll;
+        }
+
+        private static void Poll()
+        {
+            if (!request.IsCompleted)
+            {
+                if (EditorApplication.timeSinceStartup <= deadline) return;
+                EditorApplication.update -= Poll;
+                Debug.LogError("[StarEra.Setup] Package resolution timed out.");
+                EditorApplication.Exit(2);
+                return;
+            }
+            EditorApplication.update -= Poll;
+            if (request.Status != StatusCode.Success)
+            {
+                Debug.LogError($"[StarEra.Setup] Package resolution failed: {request.Error.message}");
+                EditorApplication.Exit(1);
+                return;
+            }
+            Debug.Log("[StarEra.Setup] Resolved " + string.Join(", ", request.Result
+                .Where(package => package.name is "com.unity.mathematics" or "com.unity.test-framework")
+                .Select(package => $"{package.name}@{package.version}")));
+            AssetDatabase.SaveAssets();
+            EditorApplication.Exit(0);
+        }
+    }
+}

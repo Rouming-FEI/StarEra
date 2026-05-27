@@ -1,0 +1,6 @@
+{
+  "name": "StarEra.Editor",
+  "rootNamespace": "StarEra.Editor",
+  "includePlatforms": ["Editor"],
+  "references": []
+}

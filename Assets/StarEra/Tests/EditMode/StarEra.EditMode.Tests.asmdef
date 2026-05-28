@@ -1,0 +1,8 @@
+{
+  "name": "StarEra.EditMode.Tests",
+  "rootNamespace": "StarEra.Tests",
+  "references": ["StarEra.Simulation", "Unity.Mathematics"],
+  "includePlatforms": ["Editor"],
+  "optionalUnityReferences": ["TestAssemblies"],
+  "autoReferenced": false
+}

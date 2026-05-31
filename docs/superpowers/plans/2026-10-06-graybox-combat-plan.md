@@ -44,6 +44,7 @@
 | `Editor/WindowsBuild.cs` | 明确场景、后端、分辨率与画质的本地构建入口 |
 | `Tests/EditMode/StarEra.EditMode.Tests.asmdef` | 引用 Simulation 与 TestAssemblies |
 | `Tests/EditMode/CombatRulesTests.cs` | 时间窗、几何、伤害、冷却及复活测试 |
+| `Tests/EditMode/CombatWorldTests.cs` | 出生、状态副本、移动限幅及命令校验 |
 | `Tests/PlayMode/StarEra.PlayMode.Tests.asmdef` | 引用 Client 与 TestAssemblies |
 | `Tests/PlayMode/CombatSceneTests.cs` | 真实灰盒场景的接线、时钟和生命周期测试 |
 | `Scenes/GrayboxCombat.unity` | M1 可运行入口 |
@@ -142,33 +143,33 @@ CombatWorld 只负责编排和容器所有权：动作定义与数据规则集�
 
 ## 任务 0：保全工程基线与执行隔离
 
-- [ ] 重新列出未跟踪文件，确认与当前模板相符；有用户新增资产时保留并重新核对引用，不删除它们。
-- [ ] 先提交 `Packages/manifest.json` 与 `packages-lock.json`；随后按每批 1–2 个文件提交 ProjectSettings；Assets 按资产与 meta 成对提交，目录 meta 单独成批保存。
-- [ ] 运行资产配对、GUID 重复和 HDRP 引用检查，再启动原场景确认导入/编译。基线捕获期间的中间提交不作为可交付工程，全部必要引用入库后才通过 M0 Git 检查。
-- [ ] 在工作区干净且用户原工程文件均被保全后，沿用当前功能分支历史；可将其本地重命名为 `feature/graybox-combat`。没有远端时不伪造 PR 或擅自合并 main。
-- [ ] 执行实现前使用 `using-git-worktrees`：先检查可复用附件；需要隔离时以当前完整基线创建工作树。若同一分支被主目录占用，主目录仅在干净状态转为当前 HEAD 的 detached checkout，再在工作树继续原功能分支；不得 reset、删除或覆盖原目录。
-- [ ] 回溯日程放在 Git common dir，由主代理串行消费。工作树中的 `.git` 是文件时，用 `rtk proxy git rev-parse --path-format=absolute --git-common-dir` 定位现有日程，不创建第二份时间游标。
+- [x] 重新列出未跟踪文件，确认与当前模板相符；有用户新增资产时保留并重新核对引用，不删除它们。
+- [x] 先提交 `Packages/manifest.json` 与 `packages-lock.json`；随后按每批 1–2 个文件提交 ProjectSettings；Assets 按资产与 meta 成对提交，目录 meta 单独成批保存。
+- [x] 运行资产配对、GUID 重复和 HDRP 引用检查，再启动原场景确认导入/编译。基线捕获期间的中间提交不作为可交付工程，全部必要引用入库后才通过 M0 Git 检查。
+- [x] 在工作区干净且用户原工程文件均被保全后，沿用当前功能分支历史；可将其本地重命名为 `feature/graybox-combat`。没有远端时不伪造 PR 或擅自合并 main。
+- [x] 执行实现前使用 `using-git-worktrees`：先检查可复用附件；需要隔离时以当前完整基线创建工作树。若同一分支被主目录占用，主目录仅在干净状态转为当前 HEAD 的 detached checkout，再在工作树继续原功能分支；不得 reset、删除或覆盖原目录。
+- [x] 回溯日程放在 Git common dir，由主代理串行消费。工作树中的 `.git` 是文件时，用 `rtk proxy git rev-parse --path-format=absolute --git-common-dir` 定位现有日程，不创建第二份时间游标。
 
 验证命令与预期：`rtk proxy git ls-files Assets Packages ProjectSettings` 必须包含完整基线；`rtk git status --short` 无丢失的必要资产；导入日志无编译错误。每个提交使用中文 `chore:`，不得一条提交包含全部 66 个文件。
 
 ## 任务 1：程序集、测试和导入入口
 
-- [ ] 创建文件表中的 Simulation、Client、Editor、EditMode Tests、PlayMode Tests 五个 asmdef；Editor/测试限定合适平台，测试程序集使用 TestAssemblies，Simulation 设置 `noEngineReferences: true`。
-- [ ] 通过 Package Manager Client API 将 Mathematics 1.3.3 和 Test Framework 1.6.0 声明为直接依赖，保存 manifest/lock；不提前安装后续阶段的网络、流式加载和 Lua 包。
-- [ ] 创建 `ProjectBootstrap.ImportAndSave`，调用 AssetDatabase.Refresh 与 SaveAssets，使新增目录、源码和 asmdef 均有 Unity 生成的 meta。不要手造 GUID。
-- [ ] 在 `Tools/Unity/Run-Tests.ps1` 包装下方测试命令：参数仅接受 EditMode/PlayMode、过滤名、项目目录；隐藏启动，保留日志/XML，检查退出码、失败数与实际执行数，零测试必须报错。
-- [ ] 测试发现的首次有效验收使用任务 2 的出生健康值测试；空测试程序集或零测试不能作为本任务通过的证据。
-- [ ] 每个 asmdef/脚本与 meta 为一批提交，manifest/lock 为另一批；Editor 导入造成的相关设置变更单独检查。
+- [x] 创建文件表中的 Simulation、Client、Editor、EditMode Tests、PlayMode Tests 五个 asmdef；Editor/测试限定合适平台，测试程序集使用 TestAssemblies，Simulation 设置 `noEngineReferences: true`。
+- [x] 通过 Package Manager Client API 将 Mathematics 1.3.3 和 Test Framework 1.6.0 声明为直接依赖，保存 manifest/lock；不提前安装后续阶段的网络、流式加载和 Lua 包。
+- [x] 创建 `ProjectBootstrap.ImportAndSave`，调用 AssetDatabase.Refresh 与 SaveAssets，使新增目录、源码和 asmdef 均有 Unity 生成的 meta。不要手造 GUID。
+- [x] 在 `Tools/Unity/Run-Tests.ps1` 包装下方测试命令：参数仅接受 EditMode/PlayMode、过滤名、项目目录；隐藏启动，保留日志/XML，检查退出码、失败数与实际执行数，零测试必须报错。
+- [x] 测试发现的首次有效验收使用任务 2 的出生健康值测试；空测试程序集或零测试不能作为本任务通过的证据。
+- [x] 每个 asmdef/脚本与 meta 为一批提交，manifest/lock 为另一批；Editor 导入造成的相关设置变更单独检查。
 
 ## 任务 2：参考世界与移动
 
-文件：`CombatTypes.cs`、`CombatWorld.cs`、`CombatRulesTests.cs` 及各自 meta。
+文件：`CombatTypes.cs`、`CombatWorld.cs`、`CombatWorldTests.cs` 及各自 meta。
 
-- [ ] 先定义数据合同并加入下列出生测试；执行失败时区分目标功能缺失与程序集/依赖错误，后者先修环境。
-- [ ] 实现 SpawnActor：校验位置有限且在场内，分配稳定 ID/Generation=1，按 ActorKind 设置生命和出生位置；GetActor 返回副本。
-- [ ] 实现 Step 的连续 tick 检查和基础移动：输入向量长度不超过 1，使用固定 dt=1/60，移动后限制到场地边界；无输入不会产生速度漂移。
-- [ ] 增加直行/斜行等速、60 tick 前进 6 米、边界限制、非法浮点和重复 tick 拒绝测试；失败→最小实现→通过后整理结构。
-- [ ] 提交 `feat: 建立战斗参考世界` 与独立的测试/元数据批次，不夹带表现代码。
+- [x] 先定义数据合同并加入下列出生测试；执行失败时区分目标功能缺失与程序集/依赖错误，后者先修环境。
+- [x] 实现 SpawnActor：校验位置有限且在场内，分配稳定 ID/Generation=1，按 ActorKind 设置生命和出生位置；GetActor 返回副本。
+- [x] 实现 Step 的连续 tick 检查和基础移动：输入向量长度不超过 1，使用固定 dt=1/60，移动后限制到场地边界；无输入不会产生速度漂移。
+- [x] 增加直行/斜行等速、60 tick 前进 6 米、边界限制、非法浮点和重复 tick 拒绝测试；失败→最小实现→通过后整理结构。
+- [x] 提交 `feat: 建立战斗参考世界` 与独立的测试/元数据批次，不夹带表现代码。
 
 ```csharp
 using NUnit.Framework;
@@ -340,8 +341,8 @@ while (accumulator >= fixedStep)
 
 文件：`WindowsBuild.cs`、`Tools/Unity/Build-Windows.ps1`，按实际变更提交 ProjectSettings。
 
-- [ ] 核对已安装的 Windows IL2CPP Build Support、MSVC 和 Windows SDK；当前静态清单只发现 Mono Player，不能因 Editor/Data/il2cpp 存在就跳过检查。
-- [ ] 缺模块时使用 Unity 的正式安装入口补齐当前 6000.3.10f1 所需支持，避免升级引擎；无法安装则保留可运行的编辑器成果并报告该门槛未通过。
+- [x] 核对已安装的 Windows IL2CPP Build Support、MSVC 和 Windows SDK；独立 x64 IL2CPP 构建与程序启动通过，详见 environment-verification.md。
+- [x] 缺模块时使用 Unity 的正式安装入口补齐当前 6000.3.10f1 所需支持，避免升级引擎；无法安装则保留可运行的编辑器成果并报告该门槛未通过。
 - [ ] 场景启动时按名称选择 Balanced 画质档并记录实际名称，避免把当前模板 High Fidelity 当成既定测试档。构建目标固定 Windows x64、1920×1080；构建日志记录后端、画质与版本。
 - [ ] 实现下列构建入口；包装脚本使用隐藏批处理进程、明确工作树路径、超时及退出码，输出 `Builds/Windows/StarEra.exe`。未生成产物或 BuildReport 非 Succeeded 均失败。
 - [ ] 用真实 Player 完成一次战斗与死亡/复活；记录异常、画面、输入和退出清理。Mono 调试构建可辅助定位，但不得替代 IL2CPP 验收。
@@ -443,4 +444,4 @@ rtk proxy 'C:/Program Files/Unity 6000.3.10f1/Editor/Unity.exe' `
 
 ## 计划自检说明
 
-本文勾选项全部表示实施任务，不表示已执行。计划包含文件职责、数据合同、初始数值、时间边界、测试用例、命令与提交要求；具体规则/界面源码尚未生成。实施时每一小项仍执行“行为测试失败 → 最小实现 → 通过 → 小批提交”，遇到 API 版本差异先核对实际包源码，再修订对应步骤。
+勾选项按实际验证结果更新，未勾选项仍需实施。已完成工程基线、测试入口与出生/移动参考规则；动作、AI、场景和 Player 验收继续按任务推进。每一小项执行“行为测试失败 → 最小实现 → 通过 → 小批提交”，遇到 API 版本差异先核对实际包源码，再修订对应步骤。

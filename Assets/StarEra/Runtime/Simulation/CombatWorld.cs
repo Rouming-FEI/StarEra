@@ -11,6 +11,8 @@ namespace StarEra.Simulation
         private readonly List<CombatEvent> events = new List<CombatEvent>();
         private readonly ReadOnlyCollection<ActorState> actorView;
         private readonly ReadOnlyCollection<CombatEvent> eventView;
+        private readonly HashSet<HitKey> hits = new HashSet<HitKey>();
+        private readonly List<HitKey> expiredHits = new List<HitKey>();
 
         public ulong Tick { get; private set; }
         public IReadOnlyList<ActorState> Actors => actorView;
@@ -54,7 +56,7 @@ namespace StarEra.Simulation
         {
             if (Tick == ulong.MaxValue) throw new InvalidOperationException("Simulation clock exhausted.");
             if (command.Tick != Tick + 1) throw new ArgumentOutOfRangeException(nameof(command.Tick));
-            var actor = GetActor(command.ActorId);
+            GetActor(command.ActorId);
             if (!math.all(math.isfinite(command.Move)) || !math.all(math.isfinite(command.Aim)))
                 throw new ArgumentException("Movement and aim must be finite.", nameof(command));
             const CommandButtons valid = CommandButtons.Attack | CommandButtons.Dodge | CommandButtons.Dash
@@ -63,17 +65,96 @@ namespace StarEra.Simulation
 
             events.Clear();
             Tick++;
-            actor.PreviousPosition = actor.Position;
-            if (actor.Action != ActionKind.Dead)
+            for (int index = 0; index < actors.Count; index++)
             {
-                float2 move = LimitMovement(command.Move);
-                float speed = actor.Kind == ActorKind.Player ? 6 : actor.Kind == ActorKind.Enemy ? 2.5f : 2;
-                actor.Position = math.clamp(actor.Position + move * (speed / 60f), new float2(1), new float2(127));
-                if (math.any(command.Aim != 0)) actor.Forward = NormalizeDirection(command.Aim);
+                var actor = actors[index];
+                bool controlled = actor.Id == command.ActorId;
+                actor.PreviousPosition = actor.Position;
+                if (actor.Action == ActionKind.Dead)
+                {
+                    bool requested = actor.Kind != ActorKind.Player
+                        || (controlled && (command.Buttons & CommandButtons.Respawn) != 0);
+                    if (requested && CombatRules.TryRespawn(ref actor, Tick))
+                        events.Add(new CombatEvent { Tick = Tick, Target = actor.Id, Kind = CombatEventKind.Respawned });
+                    actors[index] = actor;
+                    continue;
+                }
+                uint sequence = actor.ActionSequence;
+                CombatRules.AdvanceAction(ref actor, Tick);
+                if (controlled)
+                {
+                    if (actor.Action == ActionKind.Idle && math.any(command.Aim != 0))
+                        actor.Forward = NormalizeDirection(command.Aim);
+                    CombatRules.TryStartAction(ref actor, command, Tick);
+                }
+                float2 movement = float2.zero;
+                if (actor.Action == ActionKind.Idle && controlled)
+                {
+                    float speed = actor.Kind == ActorKind.Player ? 6 : actor.Kind == ActorKind.Enemy ? 2.5f : 2;
+                    movement = LimitMovement(command.Move) * speed;
+                }
+                else if (actor.Action == ActionKind.Dodge || actor.Action == ActionKind.Dash)
+                {
+                    var definition = CombatRules.GetDefinition(actor.Action);
+                    if (ActionTiming.IsActive(actor.ActionStart, Tick, (uint)definition.Windup, (uint)definition.Active))
+                        movement = actor.MotionDirection * definition.MoveSpeed;
+                }
+                actor.Position = math.clamp(actor.Position + movement / 60f, new float2(1), new float2(127));
+                if (actor.ActionSequence != sequence)
+                    events.Add(new CombatEvent { Tick = Tick, Source = actor.Id, Target = actor.Id,
+                        Kind = CombatEventKind.ActionStarted });
+                actors[index] = actor;
             }
-            actors[command.ActorId - 1] = actor;
+            RemoveExpiredHits();
+            ResolveHits();
         }
 
+
+        private void RemoveExpiredHits()
+        {
+            expiredHits.Clear();
+            foreach (var hit in hits)
+            {
+                var actor = actors[hit.Attacker - 1];
+                var target = actors[hit.Target - 1];
+                if (actor.Health <= 0 || actor.Action == ActionKind.Idle
+                    || actor.Generation != hit.AttackerGeneration || actor.ActionSequence != hit.Sequence
+                    || target.Generation != hit.TargetGeneration) expiredHits.Add(hit);
+            }
+            foreach (var hit in expiredHits) hits.Remove(hit);
+        }
+
+        private void ResolveHits()
+        {
+            for (int sourceIndex = 0; sourceIndex < actors.Count; sourceIndex++)
+            {
+                var source = actors[sourceIndex];
+                var definition = CombatRules.GetDefinition(source.Action);
+                if (source.Health <= 0 || definition.Damage <= 0
+                    || !ActionTiming.IsActive(source.ActionStart, Tick, (uint)definition.Windup, (uint)definition.Active)) continue;
+                for (int targetIndex = 0; targetIndex < actors.Count; targetIndex++)
+                {
+                    var target = actors[targetIndex];
+                    if (target.Health <= 0 || (target.Kind == ActorKind.Player) == (source.Kind == ActorKind.Player)) continue;
+                    var key = new HitKey { Attacker = source.Id, Target = target.Id, Sequence = source.ActionSequence,
+                        AttackerGeneration = source.Generation, TargetGeneration = target.Generation };
+                    if (hits.Contains(key)) continue;
+                    bool overlaps = source.Action == ActionKind.Dash
+                        ? HitMath.InSweep(source.PreviousPosition, source.Position, target.Position, definition.Range)
+                        : HitMath.InArc(source.Position, source.Forward, target.Position, definition.Range, definition.CosHalfAngle);
+                    if (!overlaps) continue;
+                    int damage = source.Kind == ActorKind.Elite && source.Action == ActionKind.EnemyAttack ? 25 : definition.Damage;
+                    int applied = CombatRules.ApplyDamage(ref target, damage, Tick);
+                    if (applied == 0) continue;
+                    hits.Add(key);
+                    actors[targetIndex] = target;
+                    events.Add(new CombatEvent { Tick = Tick, Source = source.Id, Target = target.Id,
+                        Amount = applied, Kind = CombatEventKind.Hit });
+                    if (target.Health == 0) events.Add(new CombatEvent { Tick = Tick, Source = source.Id,
+                        Target = target.Id, Kind = CombatEventKind.Died });
+                }
+            }
+        }
         private static float2 LimitMovement(float2 value)
         {
             float maximum = math.cmax(math.abs(value));

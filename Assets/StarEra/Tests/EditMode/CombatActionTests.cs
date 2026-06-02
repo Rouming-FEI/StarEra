@@ -87,5 +87,54 @@ namespace StarEra.Tests
             Assert.That(world.GetActor(enemy).Health, Is.EqualTo(40));
             Assert.That(hits, Is.EqualTo(1));
         }
+
+        [Test]
+        public void DashMovesAndDealsOnlyOneHit()
+        {
+            var world = new CombatWorld();
+            int player = world.SpawnActor(ActorKind.Player, new float2(16));
+            int enemy = world.SpawnActor(ActorKind.Enemy, new float2(17, 16));
+            for (ulong tick = 1; tick <= 24; tick++)
+                world.Step(new CombatCommand { ActorId = player, Tick = tick, Move = new float2(1, 0),
+                    Aim = new float2(1, 0), Buttons = tick == 1 ? CommandButtons.Dash : CommandButtons.None });
+            Assert.That(world.GetActor(player).Position.x, Is.EqualTo(18.7f).Within(0.002f));
+            Assert.That(world.GetActor(enemy).Health, Is.EqualTo(30));
+        }
+
+        [Test]
+        public void AreaSlashHitsTargetsOnBothSidesOnce()
+        {
+            var world = new CombatWorld();
+            int player = world.SpawnActor(ActorKind.Player, new float2(16));
+            int front = world.SpawnActor(ActorKind.Enemy, new float2(16, 18));
+            int back = world.SpawnActor(ActorKind.Enemy, new float2(16, 13));
+            for (ulong tick = 1; tick <= 36; tick++)
+                world.Step(new CombatCommand { ActorId = player, Tick = tick, Aim = new float2(0, 1),
+                    Buttons = tick == 1 ? CommandButtons.Slash : CommandButtons.None });
+            Assert.That(world.GetActor(front).Health, Is.EqualTo(25));
+            Assert.That(world.GetActor(back).Health, Is.EqualTo(25));
+        }
+
+        [Test]
+        public void WorldDeathStopsMovementAndRespawnRestoresTheSpawnPoint()
+        {
+            var world = new CombatWorld();
+            int player = world.SpawnActor(ActorKind.Player, new float2(16));
+            int enemy = world.SpawnActor(ActorKind.Enemy, new float2(16, 17));
+            while (world.GetActor(player).Health > 0 && world.Tick < 600)
+                world.Step(new CombatCommand { ActorId = enemy, Tick = world.Tick + 1,
+                    Aim = new float2(0, -1), Buttons = CommandButtons.Attack });
+            Assert.That(world.GetActor(player).Health, Is.EqualTo(0));
+            ulong death = world.GetActor(player).DeathTick;
+            while (world.Tick < death + 179)
+                world.Step(new CombatCommand { ActorId = player, Tick = world.Tick + 1,
+                    Move = new float2(1, 0), Buttons = CommandButtons.Attack | CommandButtons.Respawn });
+            Assert.That(world.GetActor(player).Generation, Is.EqualTo(1u));
+            Assert.That(world.GetActor(player).Position, Is.EqualTo(new float2(16)));
+            world.Step(new CombatCommand { ActorId = player, Tick = death + 180, Buttons = CommandButtons.Respawn });
+            Assert.That(world.GetActor(player).Health, Is.EqualTo(100));
+            Assert.That(world.GetActor(player).Generation, Is.EqualTo(2u));
+            Assert.That(world.Events.Count(value => value.Kind == CombatEventKind.Respawned), Is.EqualTo(1));
+        }
     }
 }

@@ -1,0 +1,72 @@
+using NUnit.Framework;
+using StarEra.Simulation;
+using Unity.Mathematics;
+
+namespace StarEra.Tests
+{
+    public class EnemyBrainTests
+    {
+        private static ActorState Enemy() => new ActorState { Id = 2, Kind = ActorKind.Enemy,
+            Health = 60, Position = new float2(20), SpawnPosition = new float2(20), Forward = new float2(0, 1) };
+        private static ActorState Player(float2 position) => new ActorState { Id = 1, Kind = ActorKind.Player,
+            Health = 100, Position = position };
+
+        [Test]
+        public void NearbyLivingPlayerIsChased()
+        {
+            var state = new EnemyState();
+            var intent = EnemyBrain.Resolve(ref state, Enemy(), Player(new float2(30, 20)));
+            Assert.That(state.Mode, Is.EqualTo(EnemyMode.Chase));
+            Assert.That(state.Target, Is.EqualTo(1));
+            Assert.That(intent.Move, Is.EqualTo(new float2(1, 0)));
+            Assert.That(intent.Attack, Is.False);
+        }
+
+        [Test]
+        public void MeleeRangeStopsMovementAndRequestsAnAttack()
+        {
+            var state = new EnemyState();
+            var intent = EnemyBrain.Resolve(ref state, Enemy(), Player(new float2(21, 20)));
+            Assert.That(intent.Attack, Is.True);
+            Assert.That(intent.Move, Is.EqualTo(float2.zero));
+        }
+
+        [Test]
+        public void TargetMustEnterTheAcquireRadiusButCanStayInTheHysteresisBand()
+        {
+            var state = new EnemyState();
+            EnemyBrain.Resolve(ref state, Enemy(), Player(new float2(40, 20)));
+            Assert.That(state.Mode, Is.EqualTo(EnemyMode.Idle));
+            state = new EnemyState { Mode = EnemyMode.Chase, Target = 1 };
+            EnemyBrain.Resolve(ref state, Enemy(), Player(new float2(40, 20)));
+            Assert.That(state.Mode, Is.EqualTo(EnemyMode.Chase));
+        }
+
+        [Test]
+        public void LeashedOrDeadTargetReturnsTheEnemyHome()
+        {
+            var enemy = Enemy();
+            enemy.Position = new float2(60, 20);
+            var state = new EnemyState { Mode = EnemyMode.Chase, Target = 1 };
+            var intent = EnemyBrain.Resolve(ref state, enemy, Player(new float2(61, 20)));
+            Assert.That(state.Mode, Is.EqualTo(EnemyMode.Return));
+            Assert.That(intent.Move, Is.EqualTo(new float2(-1, 0)));
+            var dead = Player(new float2(21, 20));
+            dead.Health = 0;
+            intent = EnemyBrain.Resolve(ref state, enemy, dead);
+            Assert.That(intent.Attack, Is.False);
+            Assert.That(state.Target, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void DeadEnemyCannotGenerateAnAttack()
+        {
+            var enemy = Enemy();
+            enemy.Health = 0;
+            var state = new EnemyState();
+            var intent = EnemyBrain.Resolve(ref state, enemy, Player(new float2(21, 20)));
+            Assert.That(intent.Attack, Is.False);
+            Assert.That(intent.Move, Is.EqualTo(float2.zero));
+        }
+    }
+}

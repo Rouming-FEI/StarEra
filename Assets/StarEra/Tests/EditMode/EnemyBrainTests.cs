@@ -68,5 +68,25 @@ namespace StarEra.Tests
             Assert.That(intent.Attack, Is.False);
             Assert.That(intent.Move, Is.EqualTo(float2.zero));
         }
+
+        [Test]
+        public void WorldAdvancesUncontrolledEnemyMovement()
+        {
+            var world = new CombatWorld();
+            int player = world.SpawnActor(ActorKind.Player, new float2(16));
+            int enemy = world.SpawnActor(ActorKind.Enemy, new float2(26, 16));
+            for (ulong tick = 1; tick <= 60; tick++) world.Step(new CombatCommand { ActorId = player, Tick = tick });
+            Assert.That(world.GetActor(enemy).Position.x, Is.EqualTo(23.5f).Within(0.002f));
+        }
+
+        [Test]
+        public void EnemyAttackIsResolvedByTheWorldAfterWindup()
+        {
+            var world = new CombatWorld();
+            int player = world.SpawnActor(ActorKind.Player, new float2(16));
+            world.SpawnActor(ActorKind.Enemy, new float2(17, 16));
+            for (ulong tick = 1; tick <= 30; tick++) world.Step(new CombatCommand { ActorId = player, Tick = tick });
+            Assert.That(world.GetActor(player).Health, Is.EqualTo(88));
+        }
     }
 }

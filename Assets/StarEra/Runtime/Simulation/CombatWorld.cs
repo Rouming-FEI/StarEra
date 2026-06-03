@@ -13,6 +13,7 @@ namespace StarEra.Simulation
         private readonly ReadOnlyCollection<CombatEvent> eventView;
         private readonly HashSet<HitKey> hits = new HashSet<HitKey>();
         private readonly List<HitKey> expiredHits = new List<HitKey>();
+        private readonly List<EnemyState> brains = new List<EnemyState>();
 
         public ulong Tick { get; private set; }
         public IReadOnlyList<ActorState> Actors => actorView;
@@ -43,6 +44,7 @@ namespace StarEra.Simulation
                 Position = position, PreviousPosition = position, SpawnPosition = position,
                 Forward = new float2(0, 1), Action = ActionKind.Idle
             });
+            brains.Add(default);
             return id;
         }
 
@@ -81,17 +83,29 @@ namespace StarEra.Simulation
                 }
                 uint sequence = actor.ActionSequence;
                 CombatRules.AdvanceAction(ref actor, Tick);
-                if (controlled)
+                var intent = controlled ? command : new CombatCommand { ActorId = actor.Id, Tick = Tick };
+                bool hasIntent = controlled;
+                if (!controlled && actor.Kind != ActorKind.Player)
                 {
-                    if (actor.Action == ActionKind.Idle && math.any(command.Aim != 0))
-                        actor.Forward = NormalizeDirection(command.Aim);
-                    CombatRules.TryStartAction(ref actor, command, Tick);
+                    var brain = brains[index];
+                    var ai = EnemyBrain.Resolve(ref brain, actor, ClosestPlayer(actor.Position));
+                    brains[index] = brain;
+                    intent.Move = ai.Move;
+                    intent.Aim = ai.Aim;
+                    intent.Buttons = ai.Attack ? CommandButtons.Attack : CommandButtons.None;
+                    hasIntent = true;
+                }
+                if (hasIntent)
+                {
+                    if (actor.Action == ActionKind.Idle && math.any(intent.Aim != 0))
+                        actor.Forward = NormalizeDirection(intent.Aim);
+                    CombatRules.TryStartAction(ref actor, intent, Tick);
                 }
                 float2 movement = float2.zero;
-                if (actor.Action == ActionKind.Idle && controlled)
+                if (actor.Action == ActionKind.Idle && hasIntent)
                 {
                     float speed = actor.Kind == ActorKind.Player ? 6 : actor.Kind == ActorKind.Enemy ? 2.5f : 2;
-                    movement = LimitMovement(command.Move) * speed;
+                    movement = LimitMovement(intent.Move) * speed;
                 }
                 else if (actor.Action == ActionKind.Dodge || actor.Action == ActionKind.Dash)
                 {
@@ -107,6 +121,21 @@ namespace StarEra.Simulation
             }
             RemoveExpiredHits();
             ResolveHits();
+        }
+
+        private ActorState ClosestPlayer(float2 position)
+        {
+            ActorState closest = default;
+            float distance = float.PositiveInfinity;
+            foreach (var actor in actors)
+            {
+                if (actor.Kind != ActorKind.Player || actor.Health <= 0) continue;
+                float current = math.distancesq(position, actor.Position);
+                if (current >= distance) continue;
+                closest = actor;
+                distance = current;
+            }
+            return closest;
         }
 
 

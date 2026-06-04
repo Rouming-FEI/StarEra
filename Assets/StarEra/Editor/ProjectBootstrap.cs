@@ -22,7 +22,7 @@ namespace StarEra.Editor
         public static void InstallDependencies()
         {
             deadline = EditorApplication.timeSinceStartup + 600;
-            request = Client.AddAndRemove(new[]
+            request = UnityEditor.PackageManager.Client.AddAndRemove(new[]
             {
                 "com.unity.mathematics@1.3.3",
                 "com.unity.test-framework@1.6.0"

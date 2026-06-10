@@ -4,3 +4,5 @@
 *.asset whitespace=-blank-at-eol
 *.meta whitespace=-blank-at-eol
 *.wlt whitespace=-blank-at-eol
+# Shader Graph package assets keep serializer-generated final blank lines.
+*.shadergraph whitespace=-blank-at-eof

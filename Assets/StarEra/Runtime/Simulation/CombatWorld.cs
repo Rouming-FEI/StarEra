@@ -74,6 +74,7 @@ namespace StarEra.Simulation
                 actor.PreviousPosition = actor.Position;
                 if (actor.Action == ActionKind.Dead)
                 {
+                    brains[index] = default;
                     bool requested = actor.Kind != ActorKind.Player
                         || (controlled && (command.Buttons & CommandButtons.Respawn) != 0);
                     if (requested && CombatRules.TryRespawn(ref actor, Tick))

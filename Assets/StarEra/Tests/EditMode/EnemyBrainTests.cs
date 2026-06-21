@@ -80,6 +80,27 @@ namespace StarEra.Tests
         }
 
         [Test]
+        public void RespawnedEnemyMustAcquireItsTargetAgain()
+        {
+            var world = new CombatWorld();
+            int player = world.SpawnActor(ActorKind.Player, new float2(16));
+            int enemy = world.SpawnActor(ActorKind.Enemy, new float2(16, 17));
+            for (ulong tick = 1; tick <= 60; tick++)
+                world.Step(new CombatCommand { ActorId = player, Tick = tick, Aim = new float2(0, 1),
+                    Buttons = tick == 1 || tick == 21 || tick == 43 ? CommandButtons.Attack : CommandButtons.None });
+            Assert.That(world.GetActor(enemy).Health, Is.EqualTo(0));
+            ulong respawn = world.GetActor(enemy).DeathTick + 600;
+            while (world.Tick < respawn)
+                world.Step(new CombatCommand { ActorId = player, Tick = world.Tick + 1,
+                    Move = world.GetActor(player).Position.x < 36 ? new float2(1, 0) : float2.zero });
+            Assert.That(world.GetActor(enemy).Generation, Is.EqualTo(2u));
+            var before = world.GetActor(enemy).Position;
+            Assert.That(math.distance(before, world.GetActor(player).Position), Is.InRange(18, 24));
+            world.Step(new CombatCommand { ActorId = player, Tick = world.Tick + 1 });
+            Assert.That(world.GetActor(enemy).Position, Is.EqualTo(before));
+        }
+
+        [Test]
         public void EnemyAttackIsResolvedByTheWorldAfterWindup()
         {
             var world = new CombatWorld();

@@ -116,6 +116,19 @@ namespace StarEra.Tests
         }
 
         [Test]
+        public void FullCircleSlashDoesNotMissAnObliqueTargetDirectlyBehind()
+        {
+            var world = new CombatWorld();
+            int player = world.SpawnActor(ActorKind.Player, new float2(16));
+            int enemy = world.SpawnActor(ActorKind.Enemy, new float2(14.500002f, 15.997382f));
+            for (ulong tick = 1; tick <= 18; tick++)
+                world.Step(new CombatCommand { ActorId = player, Tick = tick,
+                    Aim = new float2(0.99999845f, 0.0017453284f),
+                    Buttons = tick == 1 ? CommandButtons.Slash : CommandButtons.None });
+            Assert.That(world.GetActor(enemy).Health, Is.EqualTo(25));
+        }
+
+        [Test]
         public void WorldDeathStopsMovementAndRespawnRestoresTheSpawnPoint()
         {
             var world = new CombatWorld();

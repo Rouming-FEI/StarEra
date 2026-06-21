@@ -9,6 +9,7 @@ namespace StarEra.Simulation
             float2 delta = target - origin;
             float squared = math.lengthsq(delta);
             if (squared > range * range) return false;
+            if (cosHalfAngle <= -1) return true;
             if (squared < 0.000001f) return true;
             return math.dot(math.normalizesafe(forward, new float2(0, 1)), delta * math.rsqrt(squared)) >= cosHalfAngle;
         }

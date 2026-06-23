@@ -23,7 +23,8 @@ namespace StarEra.Editor
                 string scenePath = Base + "Scenes/GrayboxCombat.unity";
                 if (File.Exists(scenePath))
                 {
-                    Debug.Log("[StarEra.Scene] Existing scene retained: " + scenePath);
+                    Validate(EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single));
+                    Debug.Log("[StarEra.Scene] Existing scene verified: " + scenePath);
                     if (Application.isBatchMode) EditorApplication.Exit(0);
                     return;
                 }
@@ -55,6 +56,7 @@ namespace StarEra.Editor
                 controller.Orbit = camera.gameObject.AddComponent<OrbitCamera>();
                 camera.fieldOfView = 65;
                 controller.Hud = Hud(controller, font);
+                Validate(scene);
                 if (!EditorSceneManager.SaveScene(scene, scenePath)) throw new IOException("Could not save graybox scene.");
                 EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(scenePath, true),
                     new EditorBuildSettingsScene("Assets/OutdoorsScene.unity", false) };
@@ -68,6 +70,23 @@ namespace StarEra.Editor
                 if (Application.isBatchMode) EditorApplication.Exit(1);
                 else throw;
             }
+        }
+
+        private static void Validate(UnityEngine.SceneManagement.Scene scene)
+        {
+            CombatSceneController controller = null;
+            int count = 0;
+            foreach (var root in scene.GetRootGameObjects())
+                foreach (var item in root.GetComponentsInChildren<CombatSceneController>(true))
+                { controller = item; count++; }
+            if (count != 1 || controller == null || controller.Orbit == null || controller.Hud == null)
+                throw new InvalidOperationException("Graybox controller, camera or HUD missing/duplicated.");
+            foreach (var view in new[] { controller.PlayerPrefab, controller.EnemyPrefab, controller.ElitePrefab })
+                if (view == null || view.Body == null || view.Body.sharedMaterial == null || view.Weapon == null)
+                    throw new InvalidOperationException("Graybox prefab or material reference missing.");
+            var hud = controller.Hud;
+            if (hud.HealthFill == null || hud.HealthText == null || hud.SkillsText == null || hud.StateText == null)
+                throw new InvalidOperationException("Graybox HUD reference missing.");
         }
 
         private static void FontImported(string name)

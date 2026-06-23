@@ -46,6 +46,12 @@ namespace StarEra.Client
 
         private void Start()
         {
+#if ENABLE_IL2CPP
+            const string backend = "IL2CPP";
+#else
+            const string backend = "Mono";
+#endif
+            Debug.Log($"[StarEra.Runtime] backend={backend} unity={Application.unityVersion} resolution={Screen.width}x{Screen.height} quality={QualitySettings.names[QualitySettings.GetQualityLevel()]} gpu={SystemInfo.graphicsDeviceName}");
             foreach (var actor in world.Actors)
             {
                 var prefab = actor.Kind == ActorKind.Player ? PlayerPrefab : actor.Kind == ActorKind.Enemy ? EnemyPrefab : ElitePrefab;
@@ -73,7 +79,14 @@ namespace StarEra.Client
         {
             if (!AutomaticTicks) return;
             input.ReadFrame();
-            accumulator += Time.deltaTime;
+            AdvanceFrame(Time.deltaTime);
+        }
+
+        public void AdvanceFrame(double elapsedSeconds)
+        {
+            if (elapsedSeconds < 0 || double.IsNaN(elapsedSeconds) || double.IsInfinity(elapsedSeconds))
+                throw new System.ArgumentOutOfRangeException(nameof(elapsedSeconds));
+            accumulator += elapsedSeconds;
             const double step = 1.0 / 60;
             if (accumulator > 4 * step)
             {
@@ -103,30 +116,48 @@ namespace StarEra.Client
 
         private IEnumerator Smoke()
         {
+            Debug.Log($"[StarEra.Capture] initialSplashFinished={UnityEngine.Rendering.SplashScreen.isFinished} realtime={Time.realtimeSinceStartup}");
+            while (!UnityEngine.Rendering.SplashScreen.isFinished) yield return null;
+            yield return new WaitForSecondsRealtime(3);
+            Debug.Log($"[StarEra.Capture] readySplashFinished={UnityEngine.Rendering.SplashScreen.isFinished} realtime={Time.realtimeSinceStartup}");
             yield return null;
             yield return new WaitForEndOfFrame();
             string folder = Path.Combine(Application.dataPath, "..", "SmokeArtifacts");
             Directory.CreateDirectory(folder);
             ScreenCapture.CaptureScreenshot(Path.Combine(folder, "graybox-start.png"));
+            int actionMask = 0, damage = 0;
+            bool moved = false;
             for (int frame = 0; frame < 300 && PlayerSnapshot.Generation == 1; frame++)
             {
                 for (int step = 0; step < 4; step++)
                 {
                     ulong tick = world.Tick + 1;
                     var buttons = PlayerSnapshot.Health <= 0 ? CommandButtons.Respawn
-                        : tick == 1 ? CommandButtons.Attack : tick == 50 ? CommandButtons.Dodge
-                        : tick == 110 ? CommandButtons.Dash : tick == 180 ? CommandButtons.Slash : CommandButtons.None;
-                    AdvanceOneTick(new CombatCommand { ActorId = PlayerId, Tick = tick,
-                        Aim = new float2(0, 1), Buttons = buttons });
+                        : tick == 1 || tick == 16 || tick == 36 ? CommandButtons.Attack : tick == 90 ? CommandButtons.Dodge
+                        : tick == 150 ? CommandButtons.Dash : tick == 200 ? CommandButtons.Slash : CommandButtons.None;
+                    input.RecordFrame(tick >= 80 && tick < 90 ? new float2(1, 0) : float2.zero, new float2(0, 1), buttons);
+                    AdvanceOneTick(input.ConsumeForTick(PlayerId, tick));
+                    moved |= PlayerSnapshot.Position.x > 16.5f;
+                    foreach (var value in world.Events)
+                    {
+                        if (value.Source == PlayerId && value.Kind == CombatEventKind.ActionStarted)
+                            actionMask |= 1 << (int)PlayerSnapshot.Action;
+                        if (value.Source == PlayerId && value.Kind == CombatEventKind.Hit) damage += value.Amount;
+                    }
                 }
                 yield return null;
             }
             yield return new WaitForEndOfFrame();
             ScreenCapture.CaptureScreenshot(Path.Combine(folder, "graybox-respawn.png"));
-            bool passed = ActorCount == 10 && views.Count == 10 && PlayerSnapshot.Generation >= 2;
-            Debug.Log($"[StarEra.Smoke] passed={passed} actors={ActorCount} views={views.Count} generation={PlayerSnapshot.Generation} tick={Tick}");
+            bool passed = ActorCount == 10 && views.Count == 10 && PlayerSnapshot.Generation >= 2
+                && actionMask == 126 && damage > 0 && moved;
+            bool injected = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "--smoke-fail") >= 0;
+            if (injected) { passed = false; Debug.Log("[StarEra.Smoke] injectedFailure=True"); }
+            Debug.Log($"[StarEra.Smoke] passed={passed} actors={ActorCount} views={views.Count} generation={PlayerSnapshot.Generation} tick={Tick} actions={actionMask} damage={damage} moved={moved}");
             yield return null;
-            Application.Quit(passed ? 0 : 2);
+            if (passed && System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "--quit-via-application") >= 0)
+                Application.Quit(0);
+            else GameExit.Request(passed ? 0 : 2);
         }
         private void OnDisable() { if (input != null) input.Clear(); }
     }

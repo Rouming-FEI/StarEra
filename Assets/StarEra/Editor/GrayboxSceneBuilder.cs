@@ -72,6 +72,19 @@ namespace StarEra.Editor
             }
         }
 
+        [MenuItem("StarEra/Disable Graybox HUD Raycasts")]
+        public static void DisableHudRaycasts()
+        {
+            var scene = EditorSceneManager.OpenScene(Base + "Scenes/GrayboxCombat.unity", OpenSceneMode.Single);
+            Validate(scene);
+            foreach (var root in scene.GetRootGameObjects())
+                foreach (var hud in root.GetComponentsInChildren<CombatHud>(true))
+                    foreach (var graphic in hud.GetComponentsInChildren<Graphic>(true)) graphic.raycastTarget = false;
+            if (!EditorSceneManager.SaveScene(scene)) throw new IOException("Could not save HUD settings.");
+            Debug.Log("[StarEra.Scene] Disabled HUD raycasts");
+            if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
         private static void Validate(UnityEngine.SceneManagement.Scene scene)
         {
             CombatSceneController controller = null;
@@ -124,6 +137,7 @@ namespace StarEra.Editor
             rect.anchoredPosition = new Vector2(32, -126);
             rect.sizeDelta = new Vector2(300, 12);
             bar.GetComponent<Image>().color = new Color(0.05f, 0.08f, 0.12f, 0.9f);
+            bar.GetComponent<Image>().raycastTarget = false;
             var fill = new GameObject("Fill", typeof(RectTransform), typeof(Image));
             fill.transform.SetParent(bar.transform, false);
             var fillRect = fill.GetComponent<RectTransform>();

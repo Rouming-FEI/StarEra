@@ -15,6 +15,9 @@ namespace StarEra.Simulation
         private readonly HashSet<HitKey> hits = new HashSet<HitKey>();
         private readonly List<HitKey> expiredHits = new List<HitKey>();
         private readonly List<EnemyState> brains = new List<EnemyState>();
+        private readonly List<CombatCommand> commandSlots = new List<CombatCommand>();
+        private readonly List<bool> present = new List<bool>();
+        private readonly List<CombatCommand> single = new List<CombatCommand>(1);
 
         public ulong Tick { get; private set; }
         public IReadOnlyList<ActorState> Actors => actorView;
@@ -47,6 +50,8 @@ namespace StarEra.Simulation
             });
             brains.Add(default);
             snapshot.Add(actors[id - 1]);
+            commandSlots.Add(default);
+            present.Add(false);
             return id;
         }
 
@@ -58,14 +63,31 @@ namespace StarEra.Simulation
 
         public void Step(CombatCommand command)
         {
+            single.Clear();
+            single.Add(command);
+            Step(command.Tick, single);
+        }
+
+        public void Step(ulong tick, IReadOnlyList<CombatCommand> commands)
+        {
+            if (commands == null) throw new ArgumentNullException(nameof(commands));
             if (Tick == ulong.MaxValue) throw new InvalidOperationException("Simulation clock exhausted.");
-            if (command.Tick != Tick + 1) throw new ArgumentOutOfRangeException(nameof(command.Tick));
-            GetActor(command.ActorId);
-            if (!math.all(math.isfinite(command.Move)) || !math.all(math.isfinite(command.Aim)))
-                throw new ArgumentException("Movement and aim must be finite.", nameof(command));
+            if (tick != Tick + 1) throw new ArgumentOutOfRangeException(nameof(tick));
+            for (int index = 0; index < actors.Count; index++) present[index] = false;
             const CommandButtons valid = CommandButtons.Attack | CommandButtons.Dodge | CommandButtons.Dash
                 | CommandButtons.Slash | CommandButtons.Respawn;
-            if ((command.Buttons & ~valid) != 0) throw new ArgumentException("Unknown input buttons.", nameof(command));
+            for (int commandIndex = 0; commandIndex < commands.Count; commandIndex++)
+            {
+                var command = commands[commandIndex];
+                GetActor(command.ActorId);
+                if (command.Tick != tick) throw new ArgumentOutOfRangeException(nameof(command.Tick));
+                if (!math.all(math.isfinite(command.Move)) || !math.all(math.isfinite(command.Aim)))
+                    throw new ArgumentException("Movement and aim must be finite.", nameof(commands));
+                if ((command.Buttons & ~valid) != 0 || present[command.ActorId - 1])
+                    throw new ArgumentException("Unknown buttons or duplicate actor command.", nameof(commands));
+                commandSlots[command.ActorId - 1] = command;
+                present[command.ActorId - 1] = true;
+            }
 
             for (int index = 0; index < actors.Count; index++) snapshot[index] = actors[index];
             events.Clear();
@@ -73,13 +95,13 @@ namespace StarEra.Simulation
             for (int index = 0; index < actors.Count; index++)
             {
                 var actor = actors[index];
-                bool controlled = actor.Id == command.ActorId;
+                bool controlled = present[index];
                 actor.PreviousPosition = actor.Position;
                 if (actor.Action == ActionKind.Dead)
                 {
                     brains[index] = default;
                     bool requested = actor.Kind != ActorKind.Player
-                        || (controlled && (command.Buttons & CommandButtons.Respawn) != 0);
+                        || (controlled && (commandSlots[index].Buttons & CommandButtons.Respawn) != 0);
                     if (requested && CombatRules.TryRespawn(ref actor, Tick))
                         events.Add(new CombatEvent { Tick = Tick, Target = actor.Id, Kind = CombatEventKind.Respawned });
                     actors[index] = actor;
@@ -87,7 +109,7 @@ namespace StarEra.Simulation
                 }
                 uint sequence = actor.ActionSequence;
                 CombatRules.AdvanceAction(ref actor, Tick);
-                var intent = controlled ? command : new CombatCommand { ActorId = actor.Id, Tick = Tick };
+                var intent = controlled ? commandSlots[index] : new CombatCommand { ActorId = actor.Id, Tick = Tick };
                 bool hasIntent = controlled;
                 if (!controlled && actor.Kind != ActorKind.Player)
                 {

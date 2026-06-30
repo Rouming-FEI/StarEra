@@ -8,6 +8,7 @@ namespace StarEra.Simulation
     public sealed class CombatWorld
     {
         private readonly List<ActorState> actors = new List<ActorState>();
+        private readonly List<ActorState> snapshot = new List<ActorState>();
         private readonly List<CombatEvent> events = new List<CombatEvent>();
         private readonly ReadOnlyCollection<ActorState> actorView;
         private readonly ReadOnlyCollection<CombatEvent> eventView;
@@ -45,6 +46,7 @@ namespace StarEra.Simulation
                 Forward = new float2(0, 1), Action = ActionKind.Idle
             });
             brains.Add(default);
+            snapshot.Add(actors[id - 1]);
             return id;
         }
 
@@ -65,6 +67,7 @@ namespace StarEra.Simulation
                 | CommandButtons.Slash | CommandButtons.Respawn;
             if ((command.Buttons & ~valid) != 0) throw new ArgumentException("Unknown input buttons.", nameof(command));
 
+            for (int index = 0; index < actors.Count; index++) snapshot[index] = actors[index];
             events.Clear();
             Tick++;
             for (int index = 0; index < actors.Count; index++)
@@ -128,7 +131,7 @@ namespace StarEra.Simulation
         {
             ActorState closest = default;
             float distance = float.PositiveInfinity;
-            foreach (var actor in actors)
+            foreach (var actor in snapshot)
             {
                 if (actor.Kind != ActorKind.Player || actor.Health <= 0) continue;
                 float current = math.distancesq(position, actor.Position);

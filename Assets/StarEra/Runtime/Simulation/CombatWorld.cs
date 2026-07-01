@@ -94,56 +94,16 @@ namespace StarEra.Simulation
             Tick++;
             for (int index = 0; index < actors.Count; index++)
             {
-                var actor = actors[index];
-                bool controlled = present[index];
-                actor.PreviousPosition = actor.Position;
-                if (actor.Action == ActionKind.Dead)
-                {
-                    brains[index] = default;
-                    bool requested = actor.Kind != ActorKind.Player
-                        || (controlled && (commandSlots[index].Buttons & CommandButtons.Respawn) != 0);
-                    if (requested && CombatRules.TryRespawn(ref actor, Tick))
-                        events.Add(new CombatEvent { Tick = Tick, Target = actor.Id, Kind = CombatEventKind.Respawned });
-                    actors[index] = actor;
-                    continue;
-                }
-                uint sequence = actor.ActionSequence;
-                CombatRules.AdvanceAction(ref actor, Tick);
-                var intent = controlled ? commandSlots[index] : new CombatCommand { ActorId = actor.Id, Tick = Tick };
-                bool hasIntent = controlled;
-                if (!controlled && actor.Kind != ActorKind.Player)
-                {
-                    var brain = brains[index];
-                    var ai = EnemyBrain.Resolve(ref brain, actor, ClosestPlayer(actor.Position));
-                    brains[index] = brain;
-                    intent.Move = ai.Move;
-                    intent.Aim = ai.Aim;
-                    intent.Buttons = ai.Attack ? CommandButtons.Attack : CommandButtons.None;
-                    hasIntent = true;
-                }
-                if (hasIntent)
-                {
-                    if (actor.Action == ActionKind.Idle && math.any(intent.Aim != 0))
-                        actor.Forward = NormalizeDirection(intent.Aim);
-                    CombatRules.TryStartAction(ref actor, intent, Tick);
-                }
-                float2 movement = float2.zero;
-                if (actor.Action == ActionKind.Idle && hasIntent)
-                {
-                    float speed = actor.Kind == ActorKind.Player ? 6 : actor.Kind == ActorKind.Enemy ? 2.5f : 2;
-                    movement = LimitMovement(intent.Move) * speed;
-                }
-                else if (actor.Action == ActionKind.Dodge || actor.Action == ActionKind.Dash)
-                {
-                    var definition = CombatRules.GetDefinition(actor.Action);
-                    if (ActionTiming.IsActive(actor.ActionStart, Tick, (uint)definition.Windup, (uint)definition.Active))
-                        movement = actor.MotionDirection * definition.MoveSpeed;
-                }
-                actor.Position = math.clamp(actor.Position + movement / 60f, new float2(1), new float2(127));
-                if (actor.ActionSequence != sequence)
-                    events.Add(new CombatEvent { Tick = Tick, Source = actor.Id, Target = actor.Id,
-                        Kind = CombatEventKind.ActionStarted });
-                actors[index] = actor;
+                var actor = snapshot[index];
+                var target = !present[index] && actor.Kind != ActorKind.Player && actor.Health > 0
+                    ? ClosestPlayer(actor.Position) : default;
+                var result = ActorTick.Advance(actor, brains[index], commandSlots[index], present[index], target, Tick);
+                actors[index] = result.Actor;
+                brains[index] = result.Brain;
+                if (result.Respawned) events.Add(new CombatEvent { Tick = Tick, Target = result.Actor.Id,
+                    Kind = CombatEventKind.Respawned });
+                if (result.ActionStarted) events.Add(new CombatEvent { Tick = Tick, Source = result.Actor.Id,
+                    Target = result.Actor.Id, Kind = CombatEventKind.ActionStarted });
             }
             RemoveExpiredHits();
             ResolveHits();
@@ -209,21 +169,6 @@ namespace StarEra.Simulation
                         Target = target.Id, Kind = CombatEventKind.Died });
                 }
             }
-        }
-        private static float2 LimitMovement(float2 value)
-        {
-            float maximum = math.cmax(math.abs(value));
-            if (maximum > 1) value /= maximum;
-            float squared = math.lengthsq(value);
-            return squared > 1 ? value * math.rsqrt(squared) : value;
-        }
-
-        internal static float2 NormalizeDirection(float2 value)
-        {
-            float maximum = math.cmax(math.abs(value));
-            if (maximum == 0) return new float2(0, 1);
-            value /= maximum;
-            return value * math.rsqrt(math.lengthsq(value));
         }
     }
 }

@@ -25,7 +25,7 @@
 
 ## 任务 1：锁住 tick 开始快照
 
-- [ ] 新建下列测试，由 Unity 生成 meta；运行 EditMode，确认 playerFirst=true 因怪物提前移动失败，false 不依赖ID顺序。
+- [x] 新建下列测试，由 Unity 生成 meta；运行 EditMode，确认 playerFirst=true 因怪物提前移动失败，false 不依赖ID顺序。
 
 ```csharp
 using System;
@@ -63,7 +63,7 @@ namespace StarEra.Tests
 }
 ```
 
-- [ ] CombatWorld 增加复用的 snapshot 列表，SpawnActor 给 snapshot 同步添加状态槽；校验结束后复制 actors，再递增Tick；ClosestPlayer遍历snapshot。
+- [x] CombatWorld 增加复用的 snapshot 列表，SpawnActor 给 snapshot 同步添加状态槽；校验结束后复制 actors，再递增Tick；ClosestPlayer遍历snapshot。
 
 ```csharp
 private readonly List<ActorState> snapshot = new List<ActorState>();
@@ -75,7 +75,7 @@ for (int index = 0; index < actors.Count; index++) snapshot[index] = actors[inde
 foreach (var actor in snapshot)
 ```
 
-- [ ] 全套 EditMode 通过后提交 CombatWorld；随后测试及meta一批提交。
+- [x] 全套 EditMode 通过后提交 CombatWorld；随后测试及meta一批提交。
 
 ```powershell
 rtk proxy pwsh -NoProfile -File Tools/Unity/Run-Tests.ps1 -Mode EditMode
@@ -85,7 +85,7 @@ rtk proxy pwsh -NoProfile -File Tools/Unity/Run-Tests.ps1 -Mode EditMode
 
 ## 任务 2：多命令输入与原子校验
 
-- [ ] 增加同tick两个玩家移动的测试，先用临时转发 overload 编译，确认第二个玩家不移动而失败；临时实现不得提交。
+- [x] 增加同tick两个玩家移动的测试，先用临时转发 overload 编译，确认第二个玩家不移动而失败；临时实现不得提交。
 
 ```csharp
 [Test]
@@ -102,8 +102,8 @@ public void OneTickCanMoveTwoPlayersIndependently()
 }
 ```
 
-- [ ] 增加重复实体、第二条NaN、错误tick、未知ID拒绝后世界不变的具名测试；空列表推进AI；null列表拒绝。输入验证在 events.Clear/Tick++ 之前。
-- [ ] World增加 commandSlots/present 列表，SpawnActor追加对应默认槽；另有复用single列表。单入口使用下列转发，不生成逐帧数组。
+- [x] 增加重复实体、第二条NaN、错误tick、未知ID拒绝后世界不变的具名测试；空列表推进AI；null列表拒绝。输入验证在 events.Clear/Tick++ 之前。
+- [x] World增加 commandSlots/present 列表，SpawnActor追加对应默认槽；另有复用single列表。单入口使用下列转发，不生成逐帧数组。
 
 ```csharp
 public void Step(CombatCommand command)
@@ -114,7 +114,7 @@ public void Step(CombatCommand command)
 }
 ```
 
-- [ ] 新入口采用如下校验/表填充；原实体循环的 controlled、intent 改为按ID取表，随后保留快照和伤害路径。
+- [x] 新入口采用如下校验/表填充；原实体循环的 controlled、intent 改为按ID取表，随后保留快照和伤害路径。
 
 ```csharp
 public void Step(ulong tick, IReadOnlyList<CombatCommand> commands)
@@ -244,11 +244,11 @@ public void EmptyBatchStillAdvancesEnemyAi()
 }
 ```
 
-- [ ] 全套EditMode通过后，World和测试分别提交；预期总数55。单/多入口须使用同一实现。
+- [x] 全套EditMode通过后，World和测试分别提交；预期总数55。单/多入口须使用同一实现。
 
 ## 任务 3：数学与实体推进提取
 
-- [ ] 创建 CombatMath.cs，保持现有47项数学/战斗回归；先提取函数，再逐文件替换调用，删除World中已无调用的私有实现。
+- [x] 创建 CombatMath.cs，保持现有47项数学/战斗回归；先提取函数，再逐文件替换调用，删除World中已无调用的私有实现。
 
 ```csharp
 using Unity.Mathematics;
@@ -274,7 +274,7 @@ namespace StarEra.Simulation
 }
 ```
 
-- [ ] 新建 ActorTick.cs，将 World 中单实体更新提取成下列值输入/结果；现有行为测试和快照测试作为重构保护，不增加只镜像内部字段的测试。复制后World立即调用新函数，不保留两份独立规则。
+- [x] 新建 ActorTick.cs，将 World 中单实体更新提取成下列值输入/结果；现有行为测试和快照测试作为重构保护，不增加只镜像内部字段的测试。复制后World立即调用新函数，不保留两份独立规则。
 
 ```csharp
 using Unity.Mathematics;
@@ -353,12 +353,12 @@ for (int index = 0; index < actors.Count; index++)
 }
 ```
 
-- [ ] 替换两个朝向调用方为 CombatMath.NormalizeDirection，搜索确保 World 中不再有同名规则实现。数学资产/meta、两个调用方、ActorTick资产/meta、World每批独立提交。
-- [ ] 在 World 调用 ActorTick 后重跑55项EditMode，确认伤害/动作/AI离散行为未退化；再跑8项PlayMode。不要把目标数写成实际通过数。
+- [x] 替换两个朝向调用方为 CombatMath.NormalizeDirection，搜索确保 World 中不再有同名规则实现。数学资产/meta、两个调用方、ActorTick资产/meta、World每批独立提交。
+- [x] 在 World 调用 ActorTick 后重跑55项EditMode，确认伤害/动作/AI离散行为未退化；再跑8项PlayMode。不要把目标数写成实际通过数。
 
 ## 任务 4：真实 Player 与交付记录
 
-- [ ] 用当前灰盒构建入口运行 IL2CPP，两个成功退出入口和失败注入保持检测；移动、完整动作集、伤害、死亡/复活均须实际通过。
+- [x] 用当前灰盒构建入口运行 IL2CPP，两个成功退出入口和失败注入保持检测；移动、完整动作集、伤害、死亡/复活均须实际通过。
 
 ```powershell
 rtk proxy pwsh -NoProfile -File Tools/Unity/Build-Windows.ps1
@@ -367,8 +367,8 @@ rtk proxy pwsh -NoProfile -File Tools/Unity/Run-Smoke.ps1 -TraceLeaks -NativeQui
 rtk proxy pwsh -NoProfile -File Tools/Unity/Run-Smoke.ps1 -TraceLeaks -NativeQuit -ExpectFailure
 ```
 
-- [ ] 记录实际测试数、日志、构建和退出结果到 snapshot-combat-verification.md，说明新时序与旧基线的区别；更新计划复核勾选。
-- [ ] 检查差异、meta/GUID及回溯游标，必要文件提交后工作树应干净。没有推送/合并授权，继续保留当前附着工作树。
+- [x] 记录实际测试数、日志、构建和退出结果到 snapshot-combat-verification.md，说明新时序与旧基线的区别；更新计划复核勾选。
+- [x] 检查差异、meta/GUID及回溯游标，必要文件提交后工作树应干净。没有推送/合并授权，继续保留当前附着工作树。
 
 ## 自检与下一段
 

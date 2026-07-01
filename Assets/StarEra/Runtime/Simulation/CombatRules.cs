@@ -61,9 +61,9 @@ namespace StarEra.Simulation
             }
             var definition = GetDefinition(action);
             if (actor.ActionSequence == uint.MaxValue || tick > ulong.MaxValue - 240) return false;
-            if (math.any(command.Aim != 0)) actor.Forward = CombatWorld.NormalizeDirection(command.Aim);
+            if (math.any(command.Aim != 0)) actor.Forward = CombatMath.NormalizeDirection(command.Aim);
             actor.MotionDirection = math.any(command.Move != 0)
-                ? CombatWorld.NormalizeDirection(command.Move) : actor.Forward;
+                ? CombatMath.NormalizeDirection(command.Move) : actor.Forward;
             actor.Action = action;
             actor.ActionStart = tick;
             actor.ActionSequence++;

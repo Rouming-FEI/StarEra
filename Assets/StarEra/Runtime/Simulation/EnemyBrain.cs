@@ -20,13 +20,13 @@ namespace StarEra.Simulation
             {
                 state.Target = 0;
                 state.Mode = math.lengthsq(home) > 0.0625f ? EnemyMode.Return : EnemyMode.Idle;
-                if (state.Mode == EnemyMode.Return) intent.Move = intent.Aim = CombatWorld.NormalizeDirection(home);
+                if (state.Mode == EnemyMode.Return) intent.Move = intent.Aim = CombatMath.NormalizeDirection(home);
                 return intent;
             }
             if (state.Mode == EnemyMode.Idle && squared > 18 * 18) return intent;
             state.Mode = EnemyMode.Chase;
             state.Target = player.Id;
-            intent.Aim = CombatWorld.NormalizeDirection(player.Position - enemy.Position);
+            intent.Aim = CombatMath.NormalizeDirection(player.Position - enemy.Position);
             intent.Attack = squared <= 4;
             intent.Move = intent.Attack ? float2.zero : intent.Aim;
             return intent;

@@ -30,6 +30,16 @@ namespace StarEra.Editor
             EditorApplication.update += Poll;
         }
 
+        public static void InstallDotsDependencies()
+        {
+            deadline = EditorApplication.timeSinceStartup + 600;
+            request = UnityEditor.PackageManager.Client.AddAndRemove(new[]
+            {
+                "com.unity.entities@1.4.4", "com.unity.burst@1.8.28", "com.unity.collections@2.6.4"
+            });
+            EditorApplication.update += Poll;
+        }
+
         private static void Poll()
         {
             if (!request.IsCompleted)
@@ -48,7 +58,8 @@ namespace StarEra.Editor
                 return;
             }
             Debug.Log("[StarEra.Setup] Resolved " + string.Join(", ", request.Result
-                .Where(package => package.name is "com.unity.mathematics" or "com.unity.test-framework")
+                .Where(package => package.name is "com.unity.mathematics" or "com.unity.test-framework"
+                    or "com.unity.entities" or "com.unity.burst" or "com.unity.collections")
                 .Select(package => $"{package.name}@{package.version}")));
             AssetDatabase.SaveAssets();
             EditorApplication.Exit(0);

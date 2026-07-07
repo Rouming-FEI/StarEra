@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using StarEra.Simulation;
 using Unity.Entities;
+using Unity.Jobs;
 using Unity.Mathematics;
 using Unity.Transforms;
 
@@ -16,23 +17,44 @@ namespace StarEra.Dots
         private readonly List<Entity> entities = new List<Entity>();
         private readonly List<ActorState> actors = new List<ActorState>();
         private readonly ReadOnlyCollection<ActorState> actorView;
-        private bool disposed;
+        private readonly List<CombatEvent> events = new List<CombatEvent>();
+        private readonly ReadOnlyCollection<CombatEvent> eventView;
+        private readonly List<CombatCommand> single = new List<CombatCommand>(1);
+        private readonly CombatSimulationSystem system;
+        private readonly bool[] seen;
+        private readonly CombatCommand[] scratch;
+        private bool disposed, inFlight;
+        private int queuedCount;
+        private ulong scheduledEnd;
 
         public DotsCombatWorld(int capacity = 1024)
         {
             if (capacity < 1 || capacity > 1024) throw new ArgumentOutOfRangeException(nameof(capacity));
             this.capacity = capacity;
             actorView = actors.AsReadOnly();
+            eventView = events.AsReadOnly();
+            seen = new bool[capacity];
+            scratch = new CombatCommand[capacity];
             world = new World("StarEra Combat");
-            query = world.EntityManager.CreateEntityQuery(ComponentType.ReadOnly<ActorComponent>());
+            try
+            {
+                query = world.EntityManager.CreateEntityQuery(ComponentType.ReadOnly<ActorComponent>());
+                system = world.GetOrCreateSystemManaged<CombatSimulationSystem>();
+                system.Initialize(capacity);
+            }
+            catch { world.Dispose(); throw; }
         }
         public int EntityCount { get { CheckAlive(); return query.CalculateEntityCount(); } }
         public int ActorCount => actors.Count;
         public IReadOnlyList<ActorState> Actors => actorView;
+        public IReadOnlyList<CombatEvent> Events => eventView;
+        public ulong Tick { get; private set; }
+        public ulong ScheduledTick => inFlight ? scheduledEnd : Tick + (ulong)queuedCount;
 
         public int SpawnActor(ActorKind kind, float2 position)
         {
             CheckAlive();
+            if (inFlight || queuedCount != 0) throw new InvalidOperationException("Cannot spawn during a queued frame.");
             if (actors.Count >= capacity) throw new InvalidOperationException("Actor capacity reached.");
             var actor = CombatSpawn.Create(actors.Count + 1, kind, position);
             var entity = world.EntityManager.CreateEntity(typeof(ActorComponent), typeof(LocalTransform));
@@ -40,6 +62,7 @@ namespace StarEra.Dots
             world.EntityManager.SetComponentData(entity, LocalTransform.FromPosition(new float3(position.x, 1, position.y)));
             entities.Add(entity);
             actors.Add(actor);
+            system.After[actor.Id - 1] = actor;
             return actor.Id;
         }
         public ActorState GetActor(int id)
@@ -48,11 +71,82 @@ namespace StarEra.Dots
             if (id <= 0 || id > actors.Count) throw new ArgumentOutOfRangeException(nameof(id));
             return actors[id - 1];
         }
+        public void Step(CombatCommand command)
+        {
+            single.Clear();
+            single.Add(command);
+            Step(command.Tick, single);
+        }
+
+        public void Step(ulong tick, IReadOnlyList<CombatCommand> commands)
+        {
+            CheckAlive();
+            if (inFlight || queuedCount != 0) throw new InvalidOperationException("A frame is already queued.");
+            QueueTick(tick, commands);
+            ScheduleQueuedTicks();
+            Complete();
+        }
+
+        public void QueueTick(ulong tick, IReadOnlyList<CombatCommand> commands)
+        {
+            CheckAlive();
+            if (inFlight) throw new InvalidOperationException("Publish the previous frame first.");
+            if (queuedCount == 4) throw new InvalidOperationException("Frame tick limit reached.");
+            if (commands == null) throw new ArgumentNullException(nameof(commands));
+            if (ScheduledTick == ulong.MaxValue || tick != ScheduledTick + 1)
+                throw new ArgumentOutOfRangeException(nameof(tick));
+            for (int index = 0; index < actors.Count; index++) seen[index] = false;
+            const CommandButtons valid = CommandButtons.Attack | CommandButtons.Dodge | CommandButtons.Dash
+                | CommandButtons.Slash | CommandButtons.Respawn;
+            for (int index = 0; index < commands.Count; index++)
+            {
+                var command = commands[index];
+                GetActor(command.ActorId);
+                if (command.Tick != tick) throw new ArgumentOutOfRangeException(nameof(commands));
+                if (!math.all(math.isfinite(command.Move)) || !math.all(math.isfinite(command.Aim))
+                    || (command.Buttons & ~valid) != 0 || seen[command.ActorId - 1])
+                    throw new ArgumentException("Invalid or duplicate actor command.", nameof(commands));
+                seen[command.ActorId - 1] = true;
+                scratch[command.ActorId - 1] = command;
+            }
+            int offset = queuedCount * capacity;
+            for (int index = 0; index < actors.Count; index++)
+                system.Commands[offset + index] = new CommandSlot { Value = scratch[index], Present = (byte)(seen[index] ? 1 : 0) };
+            queuedCount++;
+        }
+
+        public JobHandle ScheduleQueuedTicks()
+        {
+            CheckAlive();
+            if (inFlight) throw new InvalidOperationException("A frame is already running.");
+            if (queuedCount == 0) return default;
+            system.ActorCount = actors.Count;
+            system.QueuedCount = queuedCount;
+            system.FirstTick = Tick + 1;
+            scheduledEnd = Tick + (ulong)queuedCount;
+            system.Update();
+            inFlight = true;
+            queuedCount = 0;
+            return system.PendingHandle;
+        }
+
+        public void Complete()
+        {
+            CheckAlive();
+            if (!inFlight) return;
+            system.PendingHandle.Complete();
+            for (int index = 0; index < actors.Count; index++) actors[index] = system.After[index];
+            events.Clear();
+            for (int index = 0; index < system.Events.Length; index++) events.Add(system.Events[index]);
+            Tick = scheduledEnd;
+            inFlight = false;
+        }
         private void CheckAlive() { if (disposed) throw new ObjectDisposedException(nameof(DotsCombatWorld)); }
         public void Dispose()
         {
             if (disposed) return;
             disposed = true;
+            system.PendingHandle.Complete();
             query.Dispose();
             world.Dispose();
         }

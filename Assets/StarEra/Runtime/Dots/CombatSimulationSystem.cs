@@ -14,6 +14,8 @@ namespace StarEra.Dots
         public NativeArray<ActorTickResult> Results;
         public NativeArray<CommandSlot> Commands;
         public NativeList<CombatEvent> Events;
+        public NativeHashSet<HitKey> Hits;
+        public NativeList<HitKey> Expired;
         public int Capacity, ActorCount, QueuedCount;
         public ulong FirstTick;
         private EntityQuery actorQuery;
@@ -34,6 +36,8 @@ namespace StarEra.Dots
             Results = new NativeArray<ActorTickResult>(capacity, Allocator.Persistent);
             Commands = new NativeArray<CommandSlot>(capacity * 4, Allocator.Persistent);
             Events = new NativeList<CombatEvent>(capacity * 8, Allocator.Persistent);
+            Hits = new NativeHashSet<HitKey>(capacity * capacity, Allocator.Persistent);
+            Expired = new NativeList<HitKey>(capacity * capacity, Allocator.Persistent);
         }
 
         protected override void OnUpdate()
@@ -49,7 +53,24 @@ namespace StarEra.Dots
                     handle = new AdvanceActorsJob { Before = Before, After = After, Results = Results,
                         Commands = Commands, CommandOffset = slot * Capacity, Count = ActorCount, Tick = tick }
                         .ScheduleParallel(actorQuery, handle);
-                    handle = new CommitActorsJob { After = After }.ScheduleParallel(actorQuery, handle);
+                    var candidates = new NativeStream(ActorCount, Allocator.TempJob);
+                    try
+                    {
+                        handle = new FindHitsJob { States = After, Count = ActorCount, Tick = tick,
+                            Writer = candidates.AsWriter() }.Schedule(ActorCount, 32, handle);
+                        handle = new ResolveHitsJob { States = After, Results = Results, Count = ActorCount,
+                            Tick = tick, Reader = candidates.AsReader(), Hits = Hits, Expired = Expired, Events = Events }
+                            .Schedule(handle);
+                        var release = candidates.Dispose(handle);
+                        handle = JobHandle.CombineDependencies(handle, release);
+                        handle = new CommitActorsJob { After = After }.ScheduleParallel(actorQuery, handle);
+                    }
+                    catch
+                    {
+                        handle.Complete();
+                        if (candidates.IsCreated) candidates.Dispose();
+                        throw;
+                    }
                 }
             }
             finally { Dependency = handle; }
@@ -63,6 +84,8 @@ namespace StarEra.Dots
             if (Results.IsCreated) Results.Dispose();
             if (Commands.IsCreated) Commands.Dispose();
             if (Events.IsCreated) Events.Dispose();
+            if (Hits.IsCreated) Hits.Dispose();
+            if (Expired.IsCreated) Expired.Dispose();
         }
     }
 }

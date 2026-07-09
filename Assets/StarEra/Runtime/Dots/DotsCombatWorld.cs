@@ -9,7 +9,7 @@ using Unity.Transforms;
 
 namespace StarEra.Dots
 {
-    public sealed class DotsCombatWorld : IDisposable
+    public sealed class DotsCombatWorld : ICombatWorld, IDisposable
     {
         private readonly World world;
         private readonly EntityQuery query;

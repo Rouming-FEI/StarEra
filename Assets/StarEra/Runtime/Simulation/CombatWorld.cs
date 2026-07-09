@@ -5,7 +5,7 @@ using Unity.Mathematics;
 
 namespace StarEra.Simulation
 {
-    public sealed class CombatWorld
+    public sealed class CombatWorld : ICombatWorld
     {
         private readonly List<ActorState> actors = new List<ActorState>();
         private readonly List<ActorState> snapshot = new List<ActorState>();

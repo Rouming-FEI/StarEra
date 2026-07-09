@@ -1,4 +1,5 @@
 using StarEra.Simulation;
+using StarEra.Dots;
 using UnityEngine;
 using Unity.Mathematics;
 using System.Collections.Generic;
@@ -7,10 +8,15 @@ using System.IO;
 
 namespace StarEra.Client
 {
+    public enum CombatBackend { Reference, Dots }
     [RequireComponent(typeof(CombatInput))]
     public sealed class CombatSceneController : MonoBehaviour
     {
-        private CombatWorld world;
+        private ICombatWorld world;
+        private DotsCombatWorld dots;
+        private readonly CombatCommand[] frameCommand = new CombatCommand[1];
+        public CombatBackend Backend;
+        public bool UsesDots => world is DotsCombatWorld;
         private CombatInput input;
         private double accumulator;
         private readonly Dictionary<int, ActorView> views = new Dictionary<int, ActorView>();
@@ -29,7 +35,9 @@ namespace StarEra.Client
         private void Awake()
         {
             input = GetComponent<CombatInput>();
-            world = new CombatWorld();
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "--dots") >= 0) Backend = CombatBackend.Dots;
+            if (Backend == CombatBackend.Dots) { dots = new DotsCombatWorld(64); world = dots; }
+            else world = new CombatWorld();
             PlayerId = world.SpawnActor(ActorKind.Player, new float2(16));
             foreach (var position in new[] { new float2(24,20), new float2(28,20), new float2(24,24),
                 new float2(28,24), new float2(32,20), new float2(32,24), new float2(36,20), new float2(36,24) })
@@ -51,7 +59,7 @@ namespace StarEra.Client
 #else
             const string backend = "Mono";
 #endif
-            Debug.Log($"[StarEra.Runtime] backend={backend} unity={Application.unityVersion} resolution={Screen.width}x{Screen.height} quality={QualitySettings.names[QualitySettings.GetQualityLevel()]} gpu={SystemInfo.graphicsDeviceName}");
+            Debug.Log($"[StarEra.Runtime] backend={backend} unity={Application.unityVersion} resolution={Screen.width}x{Screen.height} quality={QualitySettings.names[QualitySettings.GetQualityLevel()]} gpu={SystemInfo.graphicsDeviceName} simulation={Backend}");
             foreach (var actor in world.Actors)
             {
                 var prefab = actor.Kind == ActorKind.Player ? PlayerPrefab : actor.Kind == ActorKind.Enemy ? EnemyPrefab : ElitePrefab;
@@ -95,9 +103,16 @@ namespace StarEra.Client
             }
             while (accumulator >= step)
             {
-                AdvanceOneTick(input.ConsumeForTick(PlayerId, world.Tick + 1));
+                var command = input.ConsumeForTick(PlayerId, (dots != null ? dots.ScheduledTick : world.Tick) + 1);
+                if (dots != null && AutomaticTicks)
+                {
+                    frameCommand[0] = command;
+                    dots.QueueTick(command.Tick, frameCommand);
+                }
+                else AdvanceOneTick(command);
                 accumulator -= step;
             }
+            if (dots != null && AutomaticTicks) dots.ScheduleQueuedTicks();
         }
 
         public void AdvanceOneTick(CombatCommand command)
@@ -109,9 +124,22 @@ namespace StarEra.Client
 
         private void LateUpdate()
         {
+            PublishDotsFrame();
             float alpha = AutomaticTicks ? (float)(accumulator * 60) : 1;
             foreach (var actor in world.Actors)
                 if (views.TryGetValue(actor.Id, out var view)) view.Apply(actor, world.Tick, alpha);
+        }
+
+        private void PublishDotsFrame()
+        {
+            if (dots != null)
+            {
+                ulong previousTick = world.Tick;
+                dots.Complete();
+                if (world.Tick != previousTick)
+                    foreach (var value in world.Events)
+                        if (views.TryGetValue(value.Target, out var view)) view.Receive(value);
+            }
         }
 
         private IEnumerator Smoke()
@@ -159,6 +187,7 @@ namespace StarEra.Client
                 Application.Quit(0);
             else GameExit.Request(passed ? 0 : 2);
         }
-        private void OnDisable() { if (input != null) input.Clear(); }
+        private void OnDisable() { if (input != null) input.Clear(); PublishDotsFrame(); }
+        private void OnDestroy() { if (world is System.IDisposable disposable) disposable.Dispose(); }
     }
 }

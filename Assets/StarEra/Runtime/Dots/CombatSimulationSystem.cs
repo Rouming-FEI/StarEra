@@ -13,6 +13,7 @@ namespace StarEra.Dots
         public NativeArray<ActorState> Before, After;
         public NativeArray<ActorTickResult> Results;
         public NativeArray<CommandSlot> Commands;
+        public NativeArray<byte> ExecutionMode;
         public NativeList<CombatEvent> Events;
         public NativeHashSet<HitKey> Hits;
         public NativeList<HitKey> Expired;
@@ -35,6 +36,7 @@ namespace StarEra.Dots
             After = new NativeArray<ActorState>(capacity, Allocator.Persistent);
             Results = new NativeArray<ActorTickResult>(capacity, Allocator.Persistent);
             Commands = new NativeArray<CommandSlot>(capacity * 4, Allocator.Persistent);
+            ExecutionMode = new NativeArray<byte>(1, Allocator.Persistent);
             Events = new NativeList<CombatEvent>(capacity * 8, Allocator.Persistent);
             Hits = new NativeHashSet<HitKey>(capacity * capacity, Allocator.Persistent);
             Expired = new NativeList<HitKey>(capacity * capacity, Allocator.Persistent);
@@ -50,7 +52,7 @@ namespace StarEra.Dots
                     ulong tick = FirstTick + (ulong)slot;
                     if (ActorCount == 0) continue;
                     handle = new SnapshotJob { Before = Before }.ScheduleParallel(actorQuery, handle);
-                    handle = new AdvanceActorsJob { Before = Before, After = After, Results = Results,
+                    handle = new AdvanceActorsJob { Before = Before, After = After, Results = Results, ExecutionMode = ExecutionMode,
                         Commands = Commands, CommandOffset = slot * Capacity, Count = ActorCount, Tick = tick }
                         .ScheduleParallel(actorQuery, handle);
                     var candidates = new NativeStream(ActorCount, Allocator.TempJob);
@@ -83,6 +85,7 @@ namespace StarEra.Dots
             if (After.IsCreated) After.Dispose();
             if (Results.IsCreated) Results.Dispose();
             if (Commands.IsCreated) Commands.Dispose();
+            if (ExecutionMode.IsCreated) ExecutionMode.Dispose();
             if (Events.IsCreated) Events.Dispose();
             if (Hits.IsCreated) Hits.Dispose();
             if (Expired.IsCreated) Expired.Dispose();

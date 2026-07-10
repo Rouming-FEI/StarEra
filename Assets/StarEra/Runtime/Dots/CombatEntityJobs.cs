@@ -22,7 +22,7 @@ namespace StarEra.Dots
         }
     }
 
-    [BurstCompile(FloatMode = FloatMode.Strict, FloatPrecision = FloatPrecision.High)]
+    [BurstCompile(FloatMode = FloatMode.Strict, FloatPrecision = FloatPrecision.High, CompileSynchronously = true)]
     public partial struct AdvanceActorsJob : IJobEntity
     {
         [ReadOnly] public NativeArray<ActorState> Before;
@@ -31,6 +31,9 @@ namespace StarEra.Dots
         public NativeArray<ActorState> After;
         [WriteOnly, NativeDisableParallelForRestriction]
         public NativeArray<ActorTickResult> Results;
+        // Only actor ID 1 writes this diagnostic slot.
+        [WriteOnly, NativeDisableParallelForRestriction]
+        public NativeArray<byte> ExecutionMode;
         public int Count;
         public int CommandOffset;
         public ulong Tick;
@@ -38,6 +41,12 @@ namespace StarEra.Dots
         public void Execute(ref ActorComponent actor)
         {
             int index = actor.State.Id - 1;
+            if (index == 0)
+            {
+                bool burst = true;
+                MarkManaged(ref burst);
+                ExecutionMode[0] = burst ? (byte)1 : (byte)2;
+            }
             var state = Before[index];
             var slot = Commands[CommandOffset + index];
             bool controlled = slot.Present != 0;
@@ -63,6 +72,9 @@ namespace StarEra.Dots
             After[index] = result.Actor;
             Results[index] = result;
         }
+
+        [BurstDiscard]
+        private static void MarkManaged(ref bool burst) => burst = false;
     }
 
     [BurstCompile(FloatMode = FloatMode.Strict, FloatPrecision = FloatPrecision.High)]

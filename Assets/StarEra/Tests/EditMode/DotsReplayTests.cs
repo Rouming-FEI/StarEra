@@ -7,6 +7,29 @@ namespace StarEra.Tests
 {
     public class DotsReplayTests
     {
+        [Test]
+        public void ReplayComparisonRejectsNonFinitePose(
+            [Values(float.NaN, float.PositiveInfinity, float.NegativeInfinity)] float value,
+            [Values(0, 1, 2, 3, 4)] int field,
+            [Values(false, true)] bool changeExpected)
+        {
+            var expected = CombatSpawn.Create(1, ActorKind.Player, new float2(16));
+            var actual = expected;
+            var invalid = expected;
+            var pose = new float2(value, 16);
+            switch (field)
+            {
+                case 0: invalid.Position = pose; break;
+                case 1: invalid.PreviousPosition = pose; break;
+                case 2: invalid.Forward = pose; break;
+                case 3: invalid.MotionDirection = pose; break;
+                case 4: invalid.SpawnPosition = pose; break;
+            }
+            if (changeExpected) expected = invalid;
+            else actual = invalid;
+            Assert.Throws<AssertionException>(() => CompareActor(expected, actual, 1));
+        }
+
         [TestCase(200, 8)]
         [TestCase(500, 20)]
         public void RecordedBattleMatchesEveryTick(int count, int elites)
@@ -21,6 +44,8 @@ namespace StarEra.Tests
                 Assert.That(dots.SpawnActor(kind, position), Is.EqualTo(reference.SpawnActor(kind, position)));
             }
             var commands = new CombatCommand[32];
+            var actionCounts = new int[(int)ActionKind.Dead + 1];
+            int deathCount = 0, respawnCount = 0;
             for (ulong tick = 1; tick <= 1200; tick++)
             {
                 for (int player = 0; player < commands.Length; player++)
@@ -44,11 +69,24 @@ namespace StarEra.Tests
                     if (expected.Tick != actual.Tick || expected.Source != actual.Source || expected.Target != actual.Target
                         || expected.Amount != actual.Amount || expected.Kind != actual.Kind)
                         Assert.Fail($"Event order/value differs at tick {tick}, event {index}.");
+                    if (expected.Kind == CombatEventKind.ActionStarted)
+                        actionCounts[(int)reference.GetActor(expected.Source).Action]++;
+                    if (expected.Kind == CombatEventKind.Died) deathCount++;
+                    if (expected.Kind == CombatEventKind.Respawned) respawnCount++;
                 }
             }
+            TestContext.WriteLine($"Replay seed=424242 actors={count} ticks=1200 deaths={deathCount} respawns={respawnCount}");
+            foreach (var action in new[] { ActionKind.Attack1, ActionKind.Attack2, ActionKind.Attack3,
+                ActionKind.Dodge, ActionKind.Dash, ActionKind.Slash })
+            {
+                TestContext.WriteLine($"Replay action={action} count={actionCounts[(int)action]}");
+                Assert.That(actionCounts[(int)action], Is.GreaterThan(0), $"Replay did not exercise {action}.");
+            }
+            Assert.That(deathCount, Is.GreaterThan(0), "Replay did not exercise death.");
+            Assert.That(respawnCount, Is.GreaterThan(0), "Replay did not exercise respawn.");
         }
 
-        private static void CompareActor(ActorState expected, ActorState actual, ulong tick)
+        internal static void CompareActor(ActorState expected, ActorState actual, ulong tick)
         {
             bool same = expected.Id == actual.Id && expected.Kind == actual.Kind && expected.Generation == actual.Generation
                 && expected.Health == actual.Health && expected.MaxHealth == actual.MaxHealth && expected.Action == actual.Action
@@ -58,6 +96,8 @@ namespace StarEra.Tests
                 && expected.DeathTick == actual.DeathTick && expected.ComboExpires == actual.ComboExpires
                 && expected.BufferedAttack == actual.BufferedAttack;
             if (!same) Assert.Fail($"Discrete state differs at tick {tick}, actor {expected.Id}: HP {expected.Health}/{actual.Health}, action {expected.Action}/{actual.Action}.");
+            if (!FinitePose(expected) || !FinitePose(actual))
+                Assert.Fail($"Non-finite pose at tick {tick}, actor {expected.Id}.");
             const float tolerance = 0.0001f;
             if (math.distance(expected.Position, actual.Position) > tolerance
                 || math.distance(expected.PreviousPosition, actual.PreviousPosition) > tolerance
@@ -66,5 +106,10 @@ namespace StarEra.Tests
                 || math.distance(expected.SpawnPosition, actual.SpawnPosition) > tolerance)
                 Assert.Fail($"Pose differs at tick {tick}, actor {expected.Id}.");
         }
+
+        private static bool FinitePose(ActorState actor)
+            => math.all(math.isfinite(actor.Position)) && math.all(math.isfinite(actor.PreviousPosition))
+                && math.all(math.isfinite(actor.Forward)) && math.all(math.isfinite(actor.MotionDirection))
+                && math.all(math.isfinite(actor.SpawnPosition));
     }
 }

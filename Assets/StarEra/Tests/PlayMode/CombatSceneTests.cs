@@ -22,6 +22,43 @@ namespace StarEra.Tests
         }
 
         [UnityTest]
+        public IEnumerator DotsFrameWaitsForLateUpdateBeforePublishing()
+        {
+            root = new GameObject("DotsFrameTest");
+            root.SetActive(false);
+            var controller = root.AddComponent<CombatSceneController>();
+            controller.Backend = CombatBackend.Dots;
+            root.SetActive(true);
+            root.GetComponent<CombatInput>().RecordFrame(new float2(1, 0), new float2(1, 0), CommandButtons.None);
+            controller.AdvanceFrame(1.0 / 30);
+            Assert.That(controller.Tick, Is.EqualTo(0ul));
+            Assert.That(controller.PlayerSnapshot.Position.x, Is.EqualTo(16));
+            yield return null;
+            yield return null;
+            Assert.That(controller.Tick, Is.GreaterThanOrEqualTo(2ul));
+            Assert.That(controller.PlayerSnapshot.Position.x, Is.GreaterThanOrEqualTo(16.19f));
+        }
+
+        [UnityTest]
+        public IEnumerator ControllerCanOwnAndReleaseADotsWorld()
+        {
+            root = new GameObject("DotsControllerTest");
+            root.SetActive(false);
+            var controller = root.AddComponent<CombatSceneController>();
+            controller.Backend = CombatBackend.Dots;
+            controller.AutomaticTicks = false;
+            root.SetActive(true);
+            yield return null;
+            Assert.That(controller.UsesDots, Is.True);
+            Assert.That(controller.ActorCount, Is.EqualTo(10));
+            controller.AdvanceOneTick(new CombatCommand { ActorId = controller.PlayerId, Tick = 1,
+                Move = new float2(1, 0), Aim = new float2(1, 0) });
+            Assert.That(controller.PlayerSnapshot.Position.x, Is.EqualTo(16.1f).Within(0.001f));
+            Object.Destroy(root);
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator ControllerCreatesTheEncounterAndAdvancesItsRules()
         {
             root = new GameObject("ControllerTest");

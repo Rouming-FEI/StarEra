@@ -23,7 +23,7 @@ namespace StarEra.Dots
         private readonly CombatSimulationSystem system;
         private readonly bool[] seen;
         private readonly CombatCommand[] scratch;
-        private bool disposed, inFlight;
+        private bool disposed, inFlight, faulted;
         private int queuedCount;
         private ulong scheduledEnd;
 
@@ -49,6 +49,7 @@ namespace StarEra.Dots
         public IReadOnlyList<ActorState> Actors => actorView;
         public IReadOnlyList<CombatEvent> Events => eventView;
         public ulong Tick { get; private set; }
+        public bool BurstActive { get; private set; }
         public ulong ScheduledTick => inFlight ? scheduledEnd : Tick + (ulong)queuedCount;
 
         public int SpawnActor(ActorKind kind, float2 position)
@@ -124,7 +125,13 @@ namespace StarEra.Dots
             system.QueuedCount = queuedCount;
             system.FirstTick = Tick + 1;
             scheduledEnd = Tick + (ulong)queuedCount;
-            system.Update();
+            try { system.Update(); }
+            catch
+            {
+                // Some jobs may have written ECS state. Retrying this frame would advance it twice.
+                faulted = true;
+                throw;
+            }
             inFlight = true;
             queuedCount = 0;
             return system.PendingHandle;
@@ -138,10 +145,15 @@ namespace StarEra.Dots
             for (int index = 0; index < actors.Count; index++) actors[index] = system.After[index];
             events.Clear();
             for (int index = 0; index < system.Events.Length; index++) events.Add(system.Events[index]);
+            BurstActive = actors.Count > 0 && system.ExecutionMode[0] == 1;
             Tick = scheduledEnd;
             inFlight = false;
         }
-        private void CheckAlive() { if (disposed) throw new ObjectDisposedException(nameof(DotsCombatWorld)); }
+        private void CheckAlive()
+        {
+            if (disposed) throw new ObjectDisposedException(nameof(DotsCombatWorld));
+            if (faulted) throw new InvalidOperationException("Combat scheduling failed; dispose and recreate this world.");
+        }
         public void Dispose()
         {
             if (disposed) return;

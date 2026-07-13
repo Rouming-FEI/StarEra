@@ -9,6 +9,65 @@ namespace StarEra.Tests
     public class DotsCombatTests
     {
         [Test]
+        public void PartialSchedulingFailureCannotRetryAnAlreadyAdvancedTick()
+        {
+            using var world = new DotsCombatWorld(8);
+            int player = world.SpawnActor(ActorKind.Player, new float2(16));
+            CombatSimulationSystem system = null;
+            foreach (var candidate in Unity.Entities.World.All)
+                if (candidate.Name == "StarEra Combat")
+                    system = candidate.GetExistingSystemManaged<CombatSimulationSystem>();
+            Assert.That(system, Is.Not.Null);
+            var ownedWorld = system.World;
+            world.QueueTick(1, new[] { new CombatCommand { ActorId = player, Tick = 1, Move = new float2(1, 0) } });
+            // Invalidate the resolver input so scheduling fails after the actor job.
+            // This is fault injection at our own Native container boundary.
+            system.Hits.Dispose();
+            // Native scheduling invokes the ECS panic callback before OnUpdate can unwind.
+            UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Error,
+                "The system StarEra.Dots.CombatSimulationSystem writes StarEra.Dots.ActorComponent via AdvanceActorsJob " +
+                "but that type was not assigned to the Dependency property. To ensure correct behavior of other systems, " +
+                "the job or a dependency must be assigned to the Dependency property before returning from the OnUpdate method.");
+            Assert.Catch<InvalidOperationException>(() => world.ScheduleQueuedTicks());
+            Assert.That(system.After[0].Position.x, Is.GreaterThan(16), "A scheduled job already advanced native state.");
+            Assert.That(world.Tick, Is.EqualTo(0ul), "Partial state must not be published.");
+            Assert.Throws<InvalidOperationException>(() => world.QueueTick(2, Array.Empty<CombatCommand>()));
+            Assert.Throws<InvalidOperationException>(() => world.ScheduleQueuedTicks());
+            Assert.Throws<InvalidOperationException>(() => world.Complete());
+            world.Dispose();
+            Assert.That(ownedWorld.IsCreated, Is.False);
+        }
+
+        [Test]
+        public void ManagedFallbackDoesNotClaimBurstExecution()
+        {
+            bool enabled = Unity.Burst.BurstCompiler.Options.EnableBurstCompilation;
+            try
+            {
+                Unity.Burst.BurstCompiler.Options.EnableBurstCompilation = false;
+                using var world = new DotsCombatWorld(8);
+                world.SpawnActor(ActorKind.Player, new float2(16));
+                world.Step(1, Array.Empty<CombatCommand>());
+                Assert.That(world.BurstActive, Is.False);
+            }
+            finally { Unity.Burst.BurstCompiler.Options.EnableBurstCompilation = enabled; }
+        }
+
+        [Test]
+        public void ActorUpdateReportsActualBurstExecutionAfterPublishing()
+        {
+            using var world = new DotsCombatWorld(8);
+            int player = world.SpawnActor(ActorKind.Player, new float2(16));
+            Assert.That(world.BurstActive, Is.False);
+            world.QueueTick(1, Array.Empty<CombatCommand>());
+            world.ScheduleQueuedTicks();
+            Assert.That(world.BurstActive, Is.False, "The previous published result remains visible.");
+            world.Complete();
+            Assert.That(world.BurstActive, Is.True, "The actual actor update job must execute Burst code.");
+            Assert.That(world.GetActor(player).Health, Is.EqualTo(100));
+        }
+
+        [Test]
         public void OneEcsAttackAppliesOnlyOneHit()
         {
             using var world = new DotsCombatWorld(8);

@@ -9,6 +9,23 @@ namespace StarEra.Tests
     public class DotsCombatTests
     {
         [Test]
+        public void DisposalWaitsForAnUnpublishedFourTickFrame()
+        {
+            using var world = new DotsCombatWorld(8);
+            world.SpawnActor(ActorKind.Player, new float2(16));
+            Unity.Entities.World ownedWorld = null;
+            foreach (var candidate in Unity.Entities.World.All)
+                if (candidate.Name == "StarEra Combat") ownedWorld = candidate;
+            Assert.That(ownedWorld, Is.Not.Null);
+            for (ulong tick = 1; tick <= 4; tick++) world.QueueTick(tick, Array.Empty<CombatCommand>());
+            world.ScheduleQueuedTicks();
+            Assert.That(world.Tick, Is.EqualTo(0ul));
+            world.Dispose();
+            Assert.That(ownedWorld.IsCreated, Is.False);
+            Assert.Throws<ObjectDisposedException>(() => world.GetActor(1));
+        }
+
+        [Test]
         public void PartialSchedulingFailureCannotRetryAnAlreadyAdvancedTick()
         {
             using var world = new DotsCombatWorld(8);

@@ -23,6 +23,13 @@ namespace StarEra.Tests
 
         [UnityTest]
         public IEnumerator DisablingAQueuedHitStillDeliversItsViewFeedback()
+            => VerifyQueuedHit(true, 1);
+
+        [UnityTest]
+        public IEnumerator ThirtyFpsFrameRetainsEarlierHitFeedbackWithoutReplayingIt()
+            => VerifyQueuedHit(false, 2);
+
+        private IEnumerator VerifyQueuedHit(bool disable, int ticksPerFrame)
         {
             root = new GameObject("DotsDisableTest");
             root.SetActive(false);
@@ -52,23 +59,33 @@ namespace StarEra.Tests
                 {
                     controller.AutomaticTicks = true;
                     root.GetComponent<CombatInput>().RecordFrame(float2.zero, command.Aim, CommandButtons.None);
-                    controller.AdvanceFrame(1.0 / 60);
+                    controller.AdvanceFrame(ticksPerFrame / 60.0);
                     break;
                 }
                 controller.AdvanceOneTick(command);
             }
             Assert.That(queuedHit, Is.True, "The encounter must produce a queued player hit.");
             Assert.That(controller.PlayerSnapshot.Health, Is.EqualTo(100));
-            root.SetActive(false);
-            Assert.That(controller.PlayerSnapshot.Health, Is.LessThan(100), "Disable must finish the queued tick.");
             controller.AutomaticTicks = false;
-            root.SetActive(true);
+            ulong previous = controller.Tick;
+            if (disable)
+            {
+                root.SetActive(false);
+                Assert.That(controller.PlayerSnapshot.Health, Is.LessThan(100), "Disable must finish the queued tick.");
+                root.SetActive(true);
+            }
             yield return null;
             yield return null;
+            Assert.That(controller.Tick, Is.EqualTo(previous + (ulong)ticksPerFrame));
+            Assert.That(controller.PlayerSnapshot.Health, Is.LessThan(100));
             var player = System.Array.Find(root.GetComponentsInChildren<ActorView>(), view => view.ActorId == controller.PlayerId);
             var properties = new MaterialPropertyBlock();
             player.Body.GetPropertyBlock(properties);
             Assert.That(properties.GetColor("_BaseColor"), Is.EqualTo(Color.white), "The completed hit must flash the player view.");
+            yield return new WaitForSecondsRealtime(0.2f);
+            yield return null;
+            player.Body.GetPropertyBlock(properties);
+            Assert.That(properties.GetColor("_BaseColor"), Is.EqualTo(Color.blue), "Later frames must not replay the same hit.");
         }
     }
 }

@@ -1,5 +1,6 @@
 param(
     [string]$ProjectPath = (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent),
+    [ValidateSet('Reference', 'Dots')][string]$Simulation = 'Reference',
     [switch]$TraceLeaks,
     [switch]$NativeQuit,
     [switch]$ExpectFailure,
@@ -18,6 +19,7 @@ $taskArgs = @('--smoke', '-screen-width', '1920', '-screen-height', '1080',
 if ($TraceLeaks) { $taskArgs += @('-native-leak-detection', 'EnabledWithStackTrace') }
 if ($NativeQuit) { $taskArgs += '--quit-via-application' }
 if ($ExpectFailure) { $taskArgs += '--smoke-fail' }
+if ($Simulation -eq 'Dots') { $taskArgs += '--dots' }
 $taskQuoted = @($taskArgs | ForEach-Object {
     if ($_.Contains('"')) { throw 'Unexpected quote in Player argument.' }
     '"' + $_ + '"'
@@ -36,6 +38,15 @@ $taskRuntime = @($taskLines | Where-Object { $_ -match '\[StarEra.Runtime\]' })
 $taskSmoke = @($taskLines | Where-Object { $_ -match '\[StarEra.Smoke\]' })
 $taskRuntime | Write-Output
 $taskSmoke | Write-Output
+if ($Simulation -eq 'Dots') {
+    $taskDots = @($taskLines | Where-Object { $_ -match '\[StarEra.Dots\]' })
+    $taskDots | Write-Output
+    if (-not ($taskDots -match 'burst=True entities=10 deferred=True published=True')) {
+        throw 'DOTS native execution or asynchronous publication proof missing.'
+    }
+    $taskBurstLibrary = Join-Path $taskProject 'Builds/Windows/StarEra_Data/Plugins/x86_64/lib_burst_generated.dll'
+    if (-not (Test-Path -LiteralPath $taskBurstLibrary)) { throw 'Burst AOT library missing.' }
+}
 $taskExit = @($taskLines | Where-Object { $_ -match '\[StarEra.Exit\]' })
 $taskExit | Write-Output
 $taskExpectedCode = if ($ExpectFailure) { 2 } else { 0 }
@@ -43,6 +54,7 @@ $taskExpectedPassed = if ($ExpectFailure) { 'False' } else { 'True' }
 if ($ExpectFailure -and -not ($taskSmoke -match 'injectedFailure=True')) { throw 'Failure injection marker missing.' }
 if ($taskProcess.ExitCode -ne $taskExpectedCode -or -not ($taskRuntime -match 'backend=IL2CPP') -or
     -not ($taskRuntime -match 'resolution=1920x1080 quality=Balanced') -or
+    -not ($taskRuntime -match ("simulation=$Simulation")) -or
     -not ($taskSmoke -match ("passed=$taskExpectedPassed actors=10 views=10")) -or
     -not ($taskExit -match ("code=$taskExpectedCode"))) {
     throw 'Player smoke failed validation.'

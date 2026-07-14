@@ -132,7 +132,7 @@ namespace StarEra.Client
 
         private void PublishDotsFrame()
         {
-            if (dots != null)
+            if (dots != null && dots.IsCreated)
             {
                 ulong previousTick = world.Tick;
                 dots.Complete();
@@ -179,6 +179,20 @@ namespace StarEra.Client
             ScreenCapture.CaptureScreenshot(Path.Combine(folder, "graybox-respawn.png"));
             bool passed = ActorCount == 10 && views.Count == 10 && PlayerSnapshot.Generation >= 2
                 && actionMask == 126 && damage > 0 && moved;
+            if (dots != null)
+            {
+                ulong before = Tick;
+                input.RecordFrame(float2.zero, new float2(0, 1), CommandButtons.None);
+                AutomaticTicks = true;
+                AdvanceFrame(1.0 / 30);
+                AutomaticTicks = false;
+                bool deferred = Tick == before;
+                yield return null;
+                yield return new WaitForEndOfFrame();
+                bool published = Tick == before + 2;
+                Debug.Log($"[StarEra.Dots] burst={dots.BurstActive} entities={dots.EntityCount} deferred={deferred} published={published}");
+                passed &= dots.BurstActive && dots.EntityCount == 10 && deferred && published;
+            }
             bool injected = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "--smoke-fail") >= 0;
             if (injected) { passed = false; Debug.Log("[StarEra.Smoke] injectedFailure=True"); }
             Debug.Log($"[StarEra.Smoke] passed={passed} actors={ActorCount} views={views.Count} generation={PlayerSnapshot.Generation} tick={Tick} actions={actionMask} damage={damage} moved={moved}");

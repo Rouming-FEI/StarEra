@@ -46,6 +46,7 @@ namespace StarEra.Dots
         }
         public int EntityCount { get { CheckAlive(); return query.CalculateEntityCount(); } }
         public int ActorCount => actors.Count;
+        public bool IsCreated => !disposed && world.IsCreated;
         public IReadOnlyList<ActorState> Actors => actorView;
         public IReadOnlyList<CombatEvent> Events => eventView;
         public ulong Tick { get; private set; }
@@ -151,13 +152,15 @@ namespace StarEra.Dots
         }
         private void CheckAlive()
         {
-            if (disposed) throw new ObjectDisposedException(nameof(DotsCombatWorld));
+            if (!IsCreated) throw new ObjectDisposedException(nameof(DotsCombatWorld));
             if (faulted) throw new InvalidOperationException("Combat scheduling failed; dispose and recreate this world.");
         }
         public void Dispose()
         {
             if (disposed) return;
             disposed = true;
+            // The Unity shutdown proxy may already have disposed every World.
+            if (!world.IsCreated) return;
             system.PendingHandle.Complete();
             query.Dispose();
             world.Dispose();

@@ -9,6 +9,7 @@ using System.IO;
 namespace StarEra.Client
 {
     public enum CombatBackend { Reference, Dots }
+    [DefaultExecutionOrder(-100)]
     [RequireComponent(typeof(CombatInput))]
     public sealed class CombatSceneController : MonoBehaviour
     {

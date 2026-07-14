@@ -10,6 +10,8 @@
 
 依据：docs/superpowers/specs/2026-10-13-dots-combat-design.md。参考基线55项EditMode与8项PlayMode已通过；人工手感待验收。当前段不产生200/500性能结论。
 
+2026-10-15 实施补充：门面增加 IsCreated 与 BurstActive，作业实际执行标记只在结果完成后发布；调度失败后锁定世界，只允许释放重建。Unity 默认退出代理可能先销毁独立 World，门面与控制器都检查原生存活状态。Controller 使用 -100 的执行顺序，先于默认优先级 HUD 和 +100 镜头发布结果。完整结果见 docs/development/dots-backend-verification.md。
+
 ## 文件职责与合同
 
 | 路径（相对Assets/StarEra） | 职责 |
@@ -34,7 +36,7 @@ ActorComponent implements IComponentData，字段 ActorState State、EnemyState 
 
 ## 任务 1：依赖安装与基线
 
-- [ ] ProjectBootstrap新增InstallDotsDependencies，使用现有异步Poll，精确添加三包。Poll记录math/tests与三包解析版本。无-quit启动Editor，完成后自动退出。
+- [x] ProjectBootstrap新增InstallDotsDependencies，使用现有异步Poll，精确添加三包。Poll记录math/tests与三包解析版本。无-quit启动Editor，完成后自动退出。
 
 ```csharp
 public static void InstallDotsDependencies()
@@ -46,11 +48,11 @@ public static void InstallDotsDependencies()
 }
 ```
 
-- [ ] 读取实际manifest/lock，确认版本及Collections升级；导入/编译与55项EditMode通过后分别提交工具、manifest/lock。
+- [x] 读取实际manifest/lock，确认版本及Collections升级；导入/编译与55项EditMode通过后分别提交工具、manifest/lock。
 
 ## 任务 2：出生与独立ECS所有权
 
-- [ ] 新建Dots asmdef、给EditMode测试添加Dots引用，Unity生成meta。新增下列出生测试；用临时默认门面编译红灯，不提交占位实现。
+- [x] 新建Dots asmdef、给EditMode测试添加Dots引用，Unity生成meta。新增下列出生测试；用临时默认门面编译红灯，不提交占位实现。
 
 ```csharp
 [Test]
@@ -64,13 +66,13 @@ public void SpawnCreatesAnEcsEntityAndPublishedState()
 }
 ```
 
-- [ ] CombatSpawn.Create(id,kind,position)提取参考世界出生函数体；GetActor、命令异常语义保持原样。Dots门面用new World、GetOrCreateSystemManaged<CombatSimulationSystem>、CreateEntity/SetComponentData创建ActorComponent与LocalTransform，不登记默认PlayerLoop。
-- [ ] 系统Initialize预分配capacity状态、capacity×4命令、命中集合、过期键与事件列表；容量范围1..1024。异常初始化释放已创建资源；Dispose幂等，销毁前完成依赖。
-- [ ] 添加非法出生不消费ID、容量上限、重复Dispose/Dispose后拒绝、多个World彼此隔离测试，红→绿后小批提交。
+- [x] CombatSpawn.Create(id,kind,position)提取参考世界出生函数体；GetActor、命令异常语义保持原样。Dots门面用new World、GetOrCreateSystemManaged<CombatSimulationSystem>、CreateEntity/SetComponentData创建ActorComponent与LocalTransform，不登记默认PlayerLoop。
+- [x] 系统Initialize预分配capacity状态、capacity×4命令、命中集合、过期键与事件列表；容量范围1..1024。异常初始化释放已创建资源；Dispose幂等，销毁前完成依赖。
+- [x] 添加非法出生不消费ID、容量上限、重复Dispose/Dispose后拒绝、多个World彼此隔离测试，红→绿后小批提交。
 
 ## 任务 3：移动/AI与异步发布
 
-- [ ] 先加60tick移动与同tick多玩家/快照边界测试，确认门面尚未推进而红灯。系统OnUpdate中实现下列依赖链；IJobEntity须partial并在System内调用。
+- [x] 先加60tick移动与同tick多玩家/快照边界测试，确认门面尚未推进而红灯。系统OnUpdate中实现下列依赖链；IJobEntity须partial并在System内调用。
 
 ```csharp
 var handle = new ClearEventsJob { Events = Events }.Schedule(Dependency);
@@ -91,13 +93,13 @@ SnapshotJob.Execute(in ActorComponent) 写Before[State.Id-1]；AdvanceActorsJob.
 
 CommitActorsJob.Execute(ref ActorComponent,ref LocalTransform) 写最终ActorState以及(X,1,Z)/LookRotationSafe朝向，保留Scale=1。全部作业标注BurstCompile(Strict,High)，没有托管字段或GameObject访问。
 
-- [ ] QueueTick先完成整批校验，再写独占命令槽和预留tick；ScheduleQueuedTicks只调用system.Update并保存handle，不Complete。Complete等待最终链，复制有序状态与帧事件到复用managed列表，更新已发布Tick。没有结果时GetActor读取上一次发布状态。
-- [ ] 逐tick比较参考后端的离散字段和事件，位置/朝向误差<=0.0001；比较不能跳过死亡、免伤或碰撞边界。
-- [ ] 添加“Queue→Schedule后状态仍旧→Complete后发布”、运行中排队/出生拒绝、四tick上限、空世界空命令推进和Dispose等待作业的行为测试。全回归通过后提交。
+- [x] QueueTick先完成整批校验，再写独占命令槽和预留tick；ScheduleQueuedTicks只调用system.Update并保存handle，不Complete。Complete等待最终链，复制有序状态与帧事件到复用managed列表，更新已发布Tick。没有结果时GetActor读取上一次发布状态。
+- [x] 逐tick比较参考后端的离散字段和事件，位置/朝向误差<=0.0001；比较不能跳过死亡、免伤或碰撞边界。
+- [x] 添加“Queue→Schedule后状态仍旧→Complete后发布”、运行中排队/出生拒绝、四tick上限、空世界空命令推进和Dispose等待作业的行为测试。全回归通过后提交。
 
 ## 任务 4：并行候选与有序伤害
 
-- [ ] 加普攻、突进、范围斩、双方生命周期及多攻击者致死的对照红灯；Native候选作业每源独占一行、目标递增写入。
+- [x] 加普攻、突进、范围斩、双方生命周期及多攻击者致死的对照红灯；Native候选作业每源独占一行、目标递增写入。
 
 ```csharp
 var candidates = new NativeStream(ActorCount, Allocator.TempJob);
@@ -112,15 +114,15 @@ handle = JobHandle.CombineDependencies(commit, candidates.Dispose(resolver));
 
 零实体跳过stream与所有按entity遍历作业。FindHitsJob(IJobParallelFor) 仅按时间窗/阵营/存活/几何筛选，Write<int>(targetIndex)。ResolveHitsJob(IJob)先按ID输出ActorTick事件，再清理过期HitKey，逐源/目标消费候选；重新检查存活/免伤，ApplyDamage写After，生成Hit/Died事件。相同key在有效动作中只扣一次，新Generation不沿用旧命中。
 
-- [ ] 每帧Events只清一次；每tick结果标记与伤害事件追加，四tick期间不覆盖。Events/Expired/Hits初始容量可增长，但条目受capacity平方与帧tick上限约束；异常/销毁释放。
-- [ ] 200与500实体、32玩家命令各回放1200tick；每tick比状态/事件，记录seed与首个分歧。性能目标留给后续采样，不把回放速度当容量结论。
+- [x] 每帧Events只清一次；每tick结果标记与伤害事件追加，四tick期间不覆盖。Events/Expired/Hits初始容量可增长，但条目受capacity平方与帧tick上限约束；异常/销毁释放。
+- [x] 200与500实体、32玩家命令各回放1200tick；每tick比状态/事件，记录seed与首个分歧。性能目标留给后续采样，不把回放速度当容量结论。
 
 ## 任务 5：灰盒接入与Player门槛
 
-- [ ] ICombatWorld定义两个Step/Spawn/GetActor/Tick/Actors/Events；CombatWorld实现它。Controller字段改接口，--dots选择DotsCombatWorld，默认参考保留。Controller OnDestroy对IDisposable后端Dispose，关闭时等待依赖。
-- [ ] 普通Update将最多四tick输入QueueTick，再Schedule，LateUpdate先Complete和分发全部事件，再让视图/UI/相机读状态。同步AdvanceOneTick保留给测试/Smoke；不能用它证明异步帧性能。
-- [ ] 增加Dots场景/重载与30FPS多tick事件发布测试，保留M1八项PlayMode。Run-Smoke增加Simulation选项，核验Runtime simulation=Dots标记。
-- [ ] Windows IL2CPP构建后检查Burst AOT产物，参考和Dots分别跑完整技能/死亡复活及退出失败码。保持泄漏检测，记录所有结果。
+- [x] ICombatWorld定义两个Step/Spawn/GetActor/Tick/Actors/Events；CombatWorld实现它。Controller字段改接口，--dots选择DotsCombatWorld，默认参考保留。Controller OnDestroy对IDisposable后端Dispose，关闭时等待依赖。
+- [x] 普通Update将最多四tick输入QueueTick，再Schedule，LateUpdate先Complete和分发全部事件，再让视图/UI/相机读状态。同步AdvanceOneTick保留给测试/Smoke；不能用它证明异步帧性能。
+- [x] 增加Dots场景/重载与30FPS多tick事件发布测试，保留M1八项PlayMode。Run-Smoke增加Simulation选项，核验Runtime simulation=Dots标记。
+- [x] Windows IL2CPP构建后检查Burst AOT产物，参考和Dots分别跑完整技能/死亡复活及退出失败码。保持泄漏检测，记录所有结果。
 
 ```powershell
 rtk proxy pwsh -NoProfile -File Tools/Unity/Run-Tests.ps1 -Mode EditMode
@@ -131,7 +133,7 @@ rtk proxy pwsh -NoProfile -File Tools/Unity/Run-Smoke.ps1 -TraceLeaks -Simulatio
 
 ## 任务 6：审查、记录与下一段
 
-- [ ] 规格/质量审查重点读依赖链、结果发布、ID映射、帧事件、超限与异常Dispose；具体发现先复现再修复。
-- [ ] docs/development/dots-backend-verification.md记录锁包、实际数量、等价回放、IL2CPP/Burst/泄漏与限制；Git/meta/回溯日程检查后小批提交，不推送/合并。
+- [x] 规格/质量审查重点读依赖链、结果发布、ID映射、帧事件、超限与异常Dispose；具体发现先复现再修复。
+- [x] docs/development/dots-backend-verification.md记录锁包、实际数量、等价回放、IL2CPP/Burst/泄漏与限制；Git/meta/回溯日程检查后小批提交，不推送/合并。
 
 本段完成不代表M2验收结束：下一段实施IJobParallelForTransform与三模式压力采样，按已经批准的M2设计执行。当前方案已有实际API核查；运行前不能把包签名/源码或Job安装视为Burst/IL2CPP成功。

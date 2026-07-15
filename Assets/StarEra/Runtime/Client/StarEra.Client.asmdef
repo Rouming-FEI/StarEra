@@ -1,5 +1,5 @@
 {
   "name": "StarEra.Client",
   "rootNamespace": "StarEra.Client",
-  "references": ["StarEra.Simulation", "StarEra.Dots", "Unity.Mathematics", "Unity.InputSystem", "UnityEngine.UI", "Unity.TextMeshPro"]
+  "references": ["StarEra.Simulation", "StarEra.Dots", "Unity.Mathematics", "Unity.InputSystem", "UnityEngine.UI", "Unity.TextMeshPro", "Unity.Collections", "Unity.Burst"]
 }

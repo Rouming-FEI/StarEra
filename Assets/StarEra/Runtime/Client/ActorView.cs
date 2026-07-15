@@ -25,12 +25,21 @@ namespace StarEra.Client
         }
         public void Apply(ActorState actor, ulong tick, float alpha)
         {
+            ApplyPose(actor, alpha);
+            ApplyFeedback(actor, tick);
+        }
+        public void ApplyPose(ActorState actor, float alpha)
+        {
             var position = Unity.Mathematics.math.lerp(actor.PreviousPosition, actor.Position, alpha);
             transform.position = new Vector3(position.x, 1, position.y);
             transform.rotation = Quaternion.LookRotation(new Vector3(actor.Forward.x, 0, actor.Forward.y), Vector3.up);
+        }
+        public void ApplyFeedback(ActorState actor, ulong tick)
+        {
             if (Body != null)
             {
-                Body.transform.localRotation = actor.Action == ActionKind.Dead ? Quaternion.Euler(0, 0, 80) : Quaternion.identity;
+                if (Body.transform != transform)
+                    Body.transform.localRotation = actor.Action == ActionKind.Dead ? Quaternion.Euler(0, 0, 80) : Quaternion.identity;
                 Color color = actor.Action == ActionKind.Dead ? Color.gray : Time.unscaledTime < flashUntil ? Color.white : baseColor;
                 if (actor.Action == ActionKind.Dodge) color = Color.cyan;
                 properties.SetColor("_BaseColor", color);

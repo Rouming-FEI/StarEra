@@ -25,6 +25,7 @@ namespace StarEra.Tests
             root = GameObject.CreatePrimitive(PrimitiveType.Cube);
             var view = root.AddComponent<ActorView>();
             view.Body = root.GetComponent<Renderer>();
+            view.Weapon = root.transform;
             root.transform.SetPositionAndRotation(new Vector3(50, 1, 60), Quaternion.Euler(0, 60, 0));
             var state = CombatSpawn.Create(1, ActorKind.Player, new float2(16));
             state.Action = ActionKind.Dead;

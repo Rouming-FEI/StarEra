@@ -45,7 +45,7 @@ namespace StarEra.Client
                 properties.SetColor("_BaseColor", color);
                 Body.SetPropertyBlock(properties);
             }
-            if (Weapon != null)
+            if (Weapon != null && Weapon != transform)
             {
                 var definition = CombatRules.GetDefinition(actor.Action);
                 float duration = definition.Windup + definition.Active + definition.Recovery;

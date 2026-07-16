@@ -22,6 +22,11 @@ namespace StarEra.Dots
         private EntityQuery actorQuery;
         public JobHandle PendingHandle => Dependency;
 
+        public void RegisterReader(JobHandle reader)
+        {
+            Dependency = JobHandle.CombineDependencies(Dependency, reader);
+        }
+
         protected override void OnCreate()
         {
             actorQuery = GetEntityQuery(ComponentType.ReadWrite<ActorComponent>(),

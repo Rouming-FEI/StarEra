@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using StarEra.Simulation;
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Jobs;
 using Unity.Mathematics;
@@ -23,7 +24,7 @@ namespace StarEra.Dots
         private readonly CombatSimulationSystem system;
         private readonly bool[] seen;
         private readonly CombatCommand[] scratch;
-        private bool disposed, inFlight, faulted;
+        private bool disposed, inFlight, readerPending, faulted;
         private int queuedCount;
         private ulong scheduledEnd;
 
@@ -56,7 +57,8 @@ namespace StarEra.Dots
         public int SpawnActor(ActorKind kind, float2 position)
         {
             CheckAlive();
-            if (inFlight || queuedCount != 0) throw new InvalidOperationException("Cannot spawn during a queued frame.");
+            if (inFlight || readerPending || queuedCount != 0)
+                throw new InvalidOperationException("Cannot spawn while a frame or reader is pending.");
             if (actors.Count >= capacity) throw new InvalidOperationException("Actor capacity reached.");
             var actor = CombatSpawn.Create(actors.Count + 1, kind, position);
             var entity = world.EntityManager.CreateEntity(typeof(ActorComponent), typeof(LocalTransform));
@@ -83,7 +85,8 @@ namespace StarEra.Dots
         public void Step(ulong tick, IReadOnlyList<CombatCommand> commands)
         {
             CheckAlive();
-            if (inFlight || queuedCount != 0) throw new InvalidOperationException("A frame is already queued.");
+            if (inFlight || readerPending || queuedCount != 0)
+                throw new InvalidOperationException("A frame or reader is already pending.");
             QueueTick(tick, commands);
             ScheduleQueuedTicks();
             Complete();
@@ -92,7 +95,7 @@ namespace StarEra.Dots
         public void QueueTick(ulong tick, IReadOnlyList<CombatCommand> commands)
         {
             CheckAlive();
-            if (inFlight) throw new InvalidOperationException("Publish the previous frame first.");
+            if (inFlight || readerPending) throw new InvalidOperationException("Complete the previous frame or reader first.");
             if (queuedCount == 4) throw new InvalidOperationException("Frame tick limit reached.");
             if (commands == null) throw new ArgumentNullException(nameof(commands));
             if (ScheduledTick == ulong.MaxValue || tick != ScheduledTick + 1)
@@ -120,7 +123,7 @@ namespace StarEra.Dots
         public JobHandle ScheduleQueuedTicks()
         {
             CheckAlive();
-            if (inFlight) throw new InvalidOperationException("A frame is already running.");
+            if (inFlight || readerPending) throw new InvalidOperationException("A frame or reader is already running.");
             if (queuedCount == 0) return default;
             system.ActorCount = actors.Count;
             system.QueuedCount = queuedCount;
@@ -138,11 +141,27 @@ namespace StarEra.Dots
             return system.PendingHandle;
         }
 
+        public JobHandle ScheduleActorCopy(NativeArray<ActorState> destination, JobHandle dependency = default)
+        {
+            CheckAlive();
+            if (readerPending || queuedCount != 0)
+                throw new InvalidOperationException("Complete the reader or schedule the queued frame first.");
+            if (!destination.IsCreated || destination.Length < actors.Count)
+                throw new ArgumentException("Destination must be created and hold every actor.", nameof(destination));
+            var copy = new CopyActorsJob { Source = system.After, Destination = destination }
+                .Schedule(actors.Count, 64, JobHandle.CombineDependencies(system.PendingHandle, dependency));
+            system.RegisterReader(copy);
+            readerPending = true;
+            return copy;
+        }
+
         public void Complete()
         {
             CheckAlive();
-            if (!inFlight) return;
+            if (!inFlight && !readerPending) return;
             system.PendingHandle.Complete();
+            readerPending = false;
+            if (!inFlight) return;
             for (int index = 0; index < actors.Count; index++) actors[index] = system.After[index];
             events.Clear();
             for (int index = 0; index < system.Events.Length; index++) events.Add(system.Events[index]);

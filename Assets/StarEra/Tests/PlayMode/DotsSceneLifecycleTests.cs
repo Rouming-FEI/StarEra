@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Linq;
 using NUnit.Framework;
 using StarEra.Client;
 using StarEra.Simulation;
@@ -78,7 +79,7 @@ namespace StarEra.Tests
             yield return null;
             Assert.That(controller.Tick, Is.EqualTo(previous + (ulong)ticksPerFrame));
             Assert.That(controller.PlayerSnapshot.Health, Is.LessThan(100));
-            var player = System.Array.Find(root.GetComponentsInChildren<ActorView>(), view => view.ActorId == controller.PlayerId);
+            var player = controller.Views.Single(view => view.ActorId == controller.PlayerId);
             var properties = new MaterialPropertyBlock();
             player.Body.GetPropertyBlock(properties);
             Assert.That(properties.GetColor("_BaseColor"), Is.EqualTo(Color.white), "The completed hit must flash the player view.");

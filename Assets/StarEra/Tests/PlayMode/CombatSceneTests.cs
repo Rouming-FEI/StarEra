@@ -131,8 +131,8 @@ namespace StarEra.Tests
             Assert.That(controller, Is.Not.Null);
             controller.AutomaticTicks = false;
             yield return null;
-            var views = controller.GetComponentsInChildren<ActorView>();
-            Assert.That(views.Length, Is.EqualTo(10));
+            var views = controller.Views;
+            Assert.That(views.Count, Is.EqualTo(10));
             foreach (var view in views)
             {
                 Assert.That(view.Body, Is.Not.Null);
@@ -157,7 +157,7 @@ namespace StarEra.Tests
             Assert.That(controller.PlayerSnapshot.Generation, Is.EqualTo(2u));
             Assert.That(controller.PlayerSnapshot.Health, Is.EqualTo(100));
             Assert.That(controller.Orbit.Target.position.x, Is.EqualTo(16).Within(0.001f));
-            Assert.That(controller.GetComponentsInChildren<ActorView>().Length, Is.EqualTo(10));
+            Assert.That(controller.Views.Count, Is.EqualTo(10));
             yield return SceneManager.UnloadSceneAsync(loaded);
             yield return SceneManager.LoadSceneAsync("GrayboxCombat", LoadSceneMode.Additive);
             loaded = SceneManager.GetSceneByName("GrayboxCombat");
@@ -172,7 +172,7 @@ namespace StarEra.Tests
             yield return null;
             Assert.That(controllers, Is.EqualTo(1));
             Assert.That(controller.PlayerSnapshot.Generation, Is.EqualTo(1u));
-            Assert.That(controller.GetComponentsInChildren<ActorView>().Length, Is.EqualTo(10));
+            Assert.That(controller.Views.Count, Is.EqualTo(10));
         }
 
         [UnityTest]

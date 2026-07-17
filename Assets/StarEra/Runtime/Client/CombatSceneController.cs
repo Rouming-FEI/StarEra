@@ -3,12 +3,17 @@ using StarEra.Dots;
 using UnityEngine;
 using Unity.Mathematics;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Collections;
 using System.IO;
+using Unity.Jobs;
+using Unity.Profiling;
+using UnityEngine.SceneManagement;
 
 namespace StarEra.Client
 {
     public enum CombatBackend { Reference, Dots }
+    public enum PoseMode { MainThread, Jobs }
     [DefaultExecutionOrder(-100)]
     [RequireComponent(typeof(CombatInput))]
     public sealed class CombatSceneController : MonoBehaviour
@@ -17,6 +22,15 @@ namespace StarEra.Client
         private DotsCombatWorld dots;
         private readonly CombatCommand[] frameCommand = new CombatCommand[1];
         public CombatBackend Backend;
+        public PoseMode Poses;
+        private ActorPoseBatch poseBatch;
+        private bool poseQueued;
+        private float frameAlpha = 1;
+        private readonly List<ActorView> ownedViews = new List<ActorView>();
+        private ReadOnlyCollection<ActorView> viewList;
+        private static readonly ProfilerMarker FeedbackMarker = new ProfilerMarker("StarEra.Pose.Feedback");
+        public bool PoseBurstActive => poseBatch != null && poseBatch.BurstActive;
+        public IReadOnlyList<ActorView> Views => viewList;
         public bool UsesDots => world is DotsCombatWorld;
         private CombatInput input;
         private double accumulator;
@@ -36,7 +50,9 @@ namespace StarEra.Client
         private void Awake()
         {
             input = GetComponent<CombatInput>();
+            viewList = ownedViews.AsReadOnly();
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "--dots") >= 0) Backend = CombatBackend.Dots;
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "--pose-jobs") >= 0) Poses = PoseMode.Jobs;
             if (Backend == CombatBackend.Dots) { dots = new DotsCombatWorld(64); world = dots; }
             else world = new CombatWorld();
             PlayerId = world.SpawnActor(ActorKind.Player, new float2(16));
@@ -60,16 +76,20 @@ namespace StarEra.Client
 #else
             const string backend = "Mono";
 #endif
-            Debug.Log($"[StarEra.Runtime] backend={backend} unity={Application.unityVersion} resolution={Screen.width}x{Screen.height} quality={QualitySettings.names[QualitySettings.GetQualityLevel()]} gpu={SystemInfo.graphicsDeviceName} simulation={Backend}");
+            Debug.Log($"[StarEra.Runtime] backend={backend} unity={Application.unityVersion} resolution={Screen.width}x{Screen.height} quality={QualitySettings.names[QualitySettings.GetQualityLevel()]} gpu={SystemInfo.graphicsDeviceName} simulation={Backend} poses={Poses}");
+            if (Poses == PoseMode.Jobs) poseBatch = new ActorPoseBatch(64);
             foreach (var actor in world.Actors)
             {
                 var prefab = actor.Kind == ActorKind.Player ? PlayerPrefab : actor.Kind == ActorKind.Enemy ? EnemyPrefab : ElitePrefab;
                 if (prefab == null) continue;
-                var view = Instantiate(prefab, transform);
+                var view = Instantiate(prefab);
+                ownedViews.Add(view);
+                SceneManager.MoveGameObjectToScene(view.gameObject, gameObject.scene);
                 view.name = actor.Kind + "_" + actor.Id;
                 view.Bind(actor.Id);
                 views.Add(actor.Id, view);
                 view.Apply(actor, world.Tick, 1);
+                if (poseBatch != null) poseBatch.Bind(actor.Id, view.transform);
             }
             if (Orbit != null && views.TryGetValue(PlayerId, out var playerView))
             {
@@ -93,6 +113,7 @@ namespace StarEra.Client
 
         public void AdvanceFrame(double elapsedSeconds)
         {
+            if (poseQueued) throw new System.InvalidOperationException("Complete the previous pose frame first.");
             if (elapsedSeconds < 0 || double.IsNaN(elapsedSeconds) || double.IsInfinity(elapsedSeconds))
                 throw new System.ArgumentOutOfRangeException(nameof(elapsedSeconds));
             accumulator += elapsedSeconds;
@@ -113,22 +134,53 @@ namespace StarEra.Client
                 else AdvanceOneTick(command);
                 accumulator -= step;
             }
-            if (dots != null && AutomaticTicks) dots.ScheduleQueuedTicks();
+            JobHandle simulation = default;
+            if (dots != null && AutomaticTicks) simulation = dots.ScheduleQueuedTicks();
+            frameAlpha = AutomaticTicks ? (float)(accumulator * 60) : 1;
+            SchedulePoses(simulation);
         }
 
         public void AdvanceOneTick(CombatCommand command)
         {
+            CompleteFrame();
             world.Step(command);
+            frameAlpha = 1;
             foreach (var value in world.Events)
                 if (views.TryGetValue(value.Target, out var view)) view.Receive(value);
         }
 
         private void LateUpdate()
         {
+            // Explicit single stepping and the first Start frame have no Update pose batch.
+            if (!poseQueued) SchedulePoses(default);
+            CompleteFrame();
+            using (FeedbackMarker.Auto())
+                foreach (var actor in world.Actors)
+                    if (views.TryGetValue(actor.Id, out var view))
+                    {
+                        if (poseBatch != null) view.ApplyFeedback(actor, world.Tick);
+                        else view.Apply(actor, world.Tick, frameAlpha);
+                    }
+        }
+
+        private void SchedulePoses(JobHandle dependency)
+        {
+            if (poseBatch == null || poseBatch.Count == 0) return;
+            if (dots != null)
+            {
+                if (!dots.IsCreated) return;
+                dependency = dots.ScheduleActorCopy(poseBatch.States, dependency);
+            }
+            else poseBatch.CopyReference(world.Actors);
+            poseBatch.Schedule(world.Actors.Count, frameAlpha, dependency);
+            poseQueued = true;
+        }
+
+        private void CompleteFrame()
+        {
+            if (poseBatch != null) poseBatch.Complete();
             PublishDotsFrame();
-            float alpha = AutomaticTicks ? (float)(accumulator * 60) : 1;
-            foreach (var actor in world.Actors)
-                if (views.TryGetValue(actor.Id, out var view)) view.Apply(actor, world.Tick, alpha);
+            poseQueued = false;
         }
 
         private void PublishDotsFrame()
@@ -202,7 +254,14 @@ namespace StarEra.Client
                 Application.Quit(0);
             else GameExit.Request(passed ? 0 : 2);
         }
-        private void OnDisable() { if (input != null) input.Clear(); PublishDotsFrame(); }
-        private void OnDestroy() { if (world is System.IDisposable disposable) disposable.Dispose(); }
+        private void OnDisable() { if (input != null) input.Clear(); CompleteFrame(); }
+        private void OnDestroy()
+        {
+            if (poseBatch != null) poseBatch.Dispose();
+            if (world is System.IDisposable disposable) disposable.Dispose();
+            foreach (var view in ownedViews) if (view != null) Destroy(view.gameObject);
+            ownedViews.Clear();
+            views.Clear();
+        }
     }
 }

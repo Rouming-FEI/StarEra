@@ -153,5 +153,28 @@ namespace StarEra.Tests
             public NativeArray<int> Marker;
             public void Execute() { States[0] = new ActorState { Id = 1 }; Marker[0] = 7; }
         }
+
+        [Test]
+        public void PendingPoseSurvivesTheSourceWorldBeingDisposedFirst()
+        {
+            using var world = new StarEra.Dots.DotsCombatWorld(2);
+            using var batch = new ActorPoseBatch(2);
+            int player = world.SpawnActor(ActorKind.Player, new float2(16));
+            var root = Root();
+            batch.Bind(player, root);
+            world.QueueTick(1, new[] { new CombatCommand { ActorId = player, Tick = 1, Move = new float2(1, 0) } });
+            var simulation = world.ScheduleQueuedTicks();
+            var copy = world.ScheduleActorCopy(batch.States, simulation);
+            batch.Schedule(1, 1, copy);
+            Unity.Entities.World nativeWorld = null;
+            foreach (var candidate in Unity.Entities.World.All)
+                if (candidate.Name == "StarEra Combat") nativeWorld = candidate;
+            Assert.That(nativeWorld, Is.Not.Null);
+            nativeWorld.Dispose();
+            batch.Dispose();
+            Assert.That(world.IsCreated, Is.False);
+            Assert.That(world.Tick, Is.EqualTo(0ul));
+            Assert.That(root.position.x, Is.EqualTo(16.1f).Within(0.0001f));
+        }
     }
 }

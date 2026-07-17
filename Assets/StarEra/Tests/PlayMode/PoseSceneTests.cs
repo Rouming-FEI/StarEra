@@ -88,6 +88,16 @@ namespace StarEra.Tests
             yield return null;
             CheckRoots(controller);
             var owned = controller.Views.ToArray();
+            controller.enabled = false;
+            foreach (var view in owned) Assert.That(view.gameObject.activeInHierarchy, Is.True, "Disabling only the component must preserve frozen visuals.");
+            owned[0].gameObject.SetActive(false);
+            controller.gameObject.SetActive(false);
+            foreach (var view in owned) Assert.That(view.gameObject.activeInHierarchy, Is.False, "Inactive owners must hide their independent roots.");
+            controller.gameObject.SetActive(true);
+            Assert.That(owned[0].gameObject.activeSelf, Is.False, "Owner activation must preserve an individually hidden actor.");
+            for (int index = 1; index < owned.Length; index++) Assert.That(owned[index].gameObject.activeSelf, Is.True);
+            controller.enabled = true;
+            owned[0].gameObject.SetActive(true);
             QueueFrame(controller);
             Object.Destroy(controller.gameObject);
             yield return null;

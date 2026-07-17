@@ -15,7 +15,7 @@ namespace StarEra.Client
     public enum CombatBackend { Reference, Dots }
     public enum PoseMode { MainThread, Jobs }
     [DefaultExecutionOrder(-100)]
-    [RequireComponent(typeof(CombatInput))]
+    [RequireComponent(typeof(CombatInput), typeof(ActorViewVisibility))]
     public sealed class CombatSceneController : MonoBehaviour
     {
         private ICombatWorld world;
@@ -24,6 +24,7 @@ namespace StarEra.Client
         public CombatBackend Backend;
         public PoseMode Poses;
         private ActorPoseBatch poseBatch;
+        private ActorViewVisibility visibility;
         private bool poseQueued;
         private float frameAlpha = 1;
         private readonly List<ActorView> ownedViews = new List<ActorView>();
@@ -51,6 +52,9 @@ namespace StarEra.Client
         {
             input = GetComponent<CombatInput>();
             viewList = ownedViews.AsReadOnly();
+            visibility = GetComponent<ActorViewVisibility>();
+            if (visibility == null) visibility = gameObject.AddComponent<ActorViewVisibility>();
+            visibility.Initialize(viewList, CompleteFrame);
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "--dots") >= 0) Backend = CombatBackend.Dots;
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "--pose-jobs") >= 0) Poses = PoseMode.Jobs;
             if (Backend == CombatBackend.Dots) { dots = new DotsCombatWorld(64); world = dots; }
@@ -246,6 +250,19 @@ namespace StarEra.Client
                 Debug.Log($"[StarEra.Dots] burst={dots.BurstActive} entities={dots.EntityCount} deferred={deferred} published={published}");
                 passed &= dots.BurstActive && dots.EntityCount == 10 && deferred && published;
             }
+            bool independent = ownedViews.Count == ActorCount;
+            bool validPoses = independent;
+            foreach (var view in ownedViews)
+            {
+                independent &= view.transform.parent == null && view.gameObject.scene == gameObject.scene;
+                var state = world.GetActor(view.ActorId);
+                var position = math.lerp(state.PreviousPosition, state.Position, frameAlpha);
+                validPoses &= Vector3.Distance(view.transform.position, new Vector3(position.x, 1, position.y)) <= 0.0001f;
+                var rotation = Quaternion.LookRotation(new Vector3(state.Forward.x, 0, state.Forward.y), Vector3.up);
+                validPoses &= Quaternion.Angle(view.transform.rotation, rotation) <= 0.05f;
+            }
+            Debug.Log($"[StarEra.Pose] mode={Poses} roots={ownedViews.Count} burst={PoseBurstActive} independent={independent} valid={validPoses}");
+            passed &= independent && validPoses && (Poses != PoseMode.Jobs || PoseBurstActive);
             bool injected = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "--smoke-fail") >= 0;
             if (injected) { passed = false; Debug.Log("[StarEra.Smoke] injectedFailure=True"); }
             Debug.Log($"[StarEra.Smoke] passed={passed} actors={ActorCount} views={views.Count} generation={PlayerSnapshot.Generation} tick={Tick} actions={actionMask} damage={damage} moved={moved}");
@@ -257,6 +274,7 @@ namespace StarEra.Client
         private void OnDisable() { if (input != null) input.Clear(); CompleteFrame(); }
         private void OnDestroy()
         {
+            if (visibility != null) visibility.Release();
             if (poseBatch != null) poseBatch.Dispose();
             if (world is System.IDisposable disposable) disposable.Dispose();
             foreach (var view in ownedViews) if (view != null) Destroy(view.gameObject);

@@ -13,6 +13,31 @@ namespace StarEra.Editor
     public static class GrayboxSceneBuilder
     {
         private const string Base = "Assets/StarEra/";
+        [MenuItem("StarEra/Upgrade Graybox Dependencies")]
+        public static void UpgradeDependencies()
+        {
+            try
+            {
+                string path = Base + "Scenes/GrayboxCombat.unity";
+                var scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+                foreach (var root in scene.GetRootGameObjects())
+                    foreach (var controller in root.GetComponentsInChildren<CombatSceneController>(true))
+                        if (controller.GetComponent<ActorViewVisibility>() == null)
+                            controller.gameObject.AddComponent<ActorViewVisibility>();
+                Validate(scene);
+                EditorSceneManager.MarkSceneDirty(scene);
+                if (!EditorSceneManager.SaveScene(scene)) throw new InvalidOperationException("Cannot save graybox dependencies.");
+                AssetDatabase.SaveAssets();
+                Debug.Log("[StarEra.Scene] Dependencies saved: " + path);
+                if (Application.isBatchMode) EditorApplication.Exit(0);
+            }
+            catch (Exception error)
+            {
+                Debug.LogException(error);
+                if (Application.isBatchMode) EditorApplication.Exit(1);
+            }
+        }
+
         [MenuItem("StarEra/Create Graybox Scene")]
         public static void Create()
         {

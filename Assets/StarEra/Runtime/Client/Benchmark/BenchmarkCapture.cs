@@ -10,6 +10,8 @@ namespace StarEra.Client.Benchmark
         public long Sequence, EntryQpc, NextEntryQpc, UpdateEndQpc, LateStartQpc, LateEndQpc;
         public long VisibilityTicks, FtmTicks;
         public int UnityFrame, TickCount;
+        public int FtmReturned, FtmDuplicates, FtmChanges, FtmRevisions;
+        public long FtmReceiptQpc;
         public ulong TickStart, TickEnd;
         public double DebtSeconds;
         public float Alpha;
@@ -39,6 +41,11 @@ namespace StarEra.Client.Benchmark
         public readonly RawBuffer<FtmDatum> Observations = new RawBuffer<FtmDatum>(131072);
         public readonly FtmLedger Ledger = new FtmLedger(131072);
         public readonly RawBuffer<BenchmarkMarker> Markers = new RawBuffer<BenchmarkMarker>(16);
+        public readonly FtmObservationLog ObservationLog;
+        public readonly FrameMark[] DrainMarks = new FrameMark[BenchmarkOptions.FrameCapacity];
+        public readonly FtmDatum[] DrainTimings = new FtmDatum[BenchmarkOptions.FrameCapacity];
+        public readonly FtmMatch[] DrainMatches = new FtmMatch[BenchmarkOptions.FrameCapacity];
+        public readonly int[] DrainOccupants = new int[BenchmarkOptions.FrameCapacity];
 
         public BenchmarkEnvironment Environment;
         public BenchmarkCorrectness Correctness;
@@ -53,6 +60,7 @@ namespace StarEra.Client.Benchmark
         {
             Options = options ?? throw new ArgumentNullException(nameof(options));
             Clock = clock ?? throw new ArgumentNullException(nameof(clock));
+            ObservationLog = new FtmObservationLog(Observations);
         }
     }
 }

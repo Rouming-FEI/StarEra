@@ -15,7 +15,7 @@ namespace StarEra.Client.Benchmark
             WriteTicks(capture);
             WriteTimings(capture.Options.OutputPath, "ftm.csv", timings, timings.Length);
             WriteTimings(capture.Options.OutputPath, "ftm-observations.csv",
-                capture.Observations.Items, capture.Observations.Count);
+                capture.Observations.Items, capture.Observations.Count, capture.ObservationLog);
             using (var writer = Open(capture.Options.OutputPath, "marker-events.csv"))
             {
                 writer.WriteLine("frameSequence,startQpc,endQpc,requestedMs");
@@ -34,7 +34,8 @@ namespace StarEra.Client.Benchmark
                 writer.WriteLine("stage,sequence,unityFrame,entryQpc,nextEntryQpc,updateEndQpc,lateStartQpc,"
                     + "lateEndQpc,tickStart,tickEnd,tickCount,debtSeconds,alpha,alive,dead,views,eligible,"
                     + "frustum,fullViewport,focused,configValid,ftmStatus,ftmIndex,ftmClockVerified,"
-                    + "visibilityTicks,ftmTicks,hits,deaths,respawns,actions");
+                    + "visibilityTicks,ftmTicks,hits,deaths,respawns,actions,ftmReturned,ftmDuplicates,"
+                    + "ftmChanges,ftmRevisions,ftmReceiptQpc");
                 for (int i = 0; i < capture.Frames.Count; i++)
                 {
                     var frame = capture.Frames.Items[i];
@@ -47,7 +48,8 @@ namespace StarEra.Client.Benchmark
                         visibility.Eligible, visibility.Frustum, visibility.FullViewport, frame.Focused,
                         frame.ConfigValid, matches[i].Status, matches[i].TimingIndex, verified,
                         frame.VisibilityTicks, frame.FtmTicks, combat.Hits, combat.Deaths,
-                        combat.Respawns, combat.Actions);
+                        combat.Respawns, combat.Actions, frame.FtmReturned, frame.FtmDuplicates,
+                        frame.FtmChanges, frame.FtmRevisions, frame.FtmReceiptQpc);
                 }
             }
         }
@@ -84,17 +86,21 @@ namespace StarEra.Client.Benchmark
             }
         }
 
-        private static void WriteTimings(string directory, string name, FtmDatum[] rows, int count)
+        private static void WriteTimings(string directory, string name, FtmDatum[] rows, int count,
+            FtmObservationLog observations = null)
         {
             using (var writer = Open(directory, name))
             {
                 writer.WriteLine("index,frameStartTimestamp,cpuMs,mainMs,presentMs,renderMs,gpuMs,"
-                    + "receiptFrame,receiptQpc");
+                    + "receiptFrame,receiptQpc,occurrences,lastReceiptFrame,lastReceiptQpc");
                 for (int i = 0; i < count; i++)
                 {
                     var row = rows[i];
                     Row(writer, i, row.Start, row.CpuMs, row.MainMs, row.PresentMs,
-                        row.RenderMs, row.GpuMs, row.ReceiptFrame, row.ReceiptQpc);
+                        row.RenderMs, row.GpuMs, row.ReceiptFrame, row.ReceiptQpc,
+                        observations != null ? (object)observations.Occurrences(i) : "N/A",
+                        observations != null ? (object)observations.LastReceiptFrame(i) : "N/A",
+                        observations != null ? (object)observations.LastReceiptQpc(i) : "N/A");
                 }
             }
         }

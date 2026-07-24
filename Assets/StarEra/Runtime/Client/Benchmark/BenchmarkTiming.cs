@@ -104,10 +104,10 @@ namespace StarEra.Client.Benchmark
                 DuplicateCount++;
                 FtmDatum current = rows[index];
                 bool revised = false;
-                current.CpuMs = CompleteMetric(current.CpuMs, datum.CpuMs, false, ref revised);
-                current.MainMs = CompleteMetric(current.MainMs, datum.MainMs, false, ref revised);
+                current.CpuMs = CompleteMetric(current.CpuMs, datum.CpuMs, true, ref revised);
+                current.MainMs = CompleteMetric(current.MainMs, datum.MainMs, true, ref revised);
                 current.PresentMs = CompleteMetric(current.PresentMs, datum.PresentMs, false, ref revised);
-                current.RenderMs = CompleteMetric(current.RenderMs, datum.RenderMs, false, ref revised);
+                current.RenderMs = CompleteMetric(current.RenderMs, datum.RenderMs, true, ref revised);
                 current.GpuMs = CompleteMetric(current.GpuMs, datum.GpuMs, true, ref revised);
                 if (revised)
                 {
@@ -152,6 +152,13 @@ namespace StarEra.Client.Benchmark
         public static void Map(FrameMark[] frames, int frameCount, FtmDatum[] timings,
             int timingCount, long qpcFreq, ulong ftmFreq, FtmMatch[] destination)
         {
+            PrepareMap(frames, frameCount, timings, timingCount, qpcFreq, ftmFreq, destination);
+            MapPrepared(frames, frameCount, timings, timingCount, qpcFreq, ftmFreq, destination, new int[timingCount]);
+        }
+
+        private static void PrepareMap(FrameMark[] frames, int frameCount, FtmDatum[] timings,
+            int timingCount, long qpcFreq, ulong ftmFreq, FtmMatch[] destination)
+        {
             if (frames == null) throw new ArgumentNullException(nameof(frames));
             if (timings == null) throw new ArgumentNullException(nameof(timings));
             if (destination == null) throw new ArgumentNullException(nameof(destination));
@@ -166,13 +173,16 @@ namespace StarEra.Client.Benchmark
             for (int i = 0; i < frameCount; i++)
                 if (frames[i].EntryQpc < 0) throw new ArgumentOutOfRangeException(nameof(frames));
 
-            Array.Sort(timings, 0, timingCount, TimingStartComparer.Instance);
+            SortNativePrefix(timings, timingCount);
             for (int i = 0; i < timingCount; i++)
                 if (timings[i].Start == 0 || (i > 0 && timings[i - 1].Start == timings[i].Start))
                     throw new ArgumentException("Native starts must be nonzero and unique.", nameof(timings));
 
-            // Export only: occupancy storage must include non-sample managed entries too.
-            var occupants = new int[timingCount];
+        }
+
+        private static void MapPrepared(FrameMark[] frames, int frameCount, FtmDatum[] timings,
+            int timingCount, long qpcFreq, ulong ftmFreq, FtmMatch[] destination, int[] occupants)
+        {
             for (int i = 0; i < frameCount; i++)
             {
                 int predecessor = FindPredecessor((ulong)frames[i].EntryQpc,
@@ -193,6 +203,18 @@ namespace StarEra.Client.Benchmark
                 if (destination[i].Status == FtmMatchStatus.Unique &&
                     occupants[destination[i].TimingIndex] != 1)
                     destination[i] = new FtmMatch(frames[i].Sequence, -1, FtmMatchStatus.Ambiguous);
+        }
+
+        // The caller owns occupancy scratch; the existing export overload keeps its allocation behavior.
+        public static void Map(FrameMark[] frames, int frameCount, FtmDatum[] timings,
+            int timingCount, long qpcFreq, ulong ftmFreq, FtmMatch[] destination, int[] occupants)
+        {
+            PrepareMap(frames, frameCount, timings, timingCount, qpcFreq, ftmFreq, destination);
+            if (occupants == null) throw new ArgumentNullException(nameof(occupants));
+            if (occupants.Length < timingCount)
+                throw new ArgumentException("Occupancy scratch must hold the timing prefix.", nameof(occupants));
+            Array.Clear(occupants, 0, timingCount);
+            MapPrepared(frames, frameCount, timings, timingCount, qpcFreq, ftmFreq, destination, occupants);
         }
 
         private static int FindPredecessor(ulong qpc, ulong qpcFrequency,
@@ -241,10 +263,32 @@ namespace StarEra.Client.Benchmark
             }
         }
 
-        private sealed class TimingStartComparer : IComparer<FtmDatum>
+        private static void SortNativePrefix(FtmDatum[] timings, int count)
         {
-            public static readonly TimingStartComparer Instance = new TimingStartComparer();
-            public int Compare(FtmDatum left, FtmDatum right) => left.Start.CompareTo(right.Start);
+            // Array.Sort with IComparer creates a Comparison delegate in Unity's installed BCL.
+            // Iterative heapsort moves whole raw records without allocating or touching the tail.
+            for (int root = count / 2 - 1; root >= 0; root--) SiftDown(timings, root, count);
+            for (int end = count - 1; end > 0; end--)
+            {
+                FtmDatum largest = timings[0];
+                timings[0] = timings[end];
+                timings[end] = largest;
+                SiftDown(timings, 0, end);
+            }
+        }
+
+        private static void SiftDown(FtmDatum[] timings, int root, int count)
+        {
+            FtmDatum value = timings[root];
+            while (root < count / 2)
+            {
+                int child = root * 2 + 1;
+                if (child + 1 < count && timings[child].Start < timings[child + 1].Start) child++;
+                if (value.Start >= timings[child].Start) break;
+                timings[root] = timings[child];
+                root = child;
+            }
+            timings[root] = value;
         }
     }
 }

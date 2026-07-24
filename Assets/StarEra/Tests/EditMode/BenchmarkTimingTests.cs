@@ -356,6 +356,162 @@ namespace StarEra.Tests
                 FtmFrameMapper.Map(frames, 1, timings, 3, 1000, 1000, matches));
         }
 
+        [Test]
+        public void PreallocatedMapperClearsOnlyTheUsedOccupancyPrefixOnEveryCall()
+        {
+            var frames = new[] { new FrameMark(7, 150, true) };
+            var timings = new[] { Datum(100), Datum(200) };
+            var matches = new FtmMatch[1];
+            var occupants = new[] { int.MaxValue, -5, 77 };
+            FtmFrameMapper.Map(frames, 1, timings, 2, 1000, 1000, matches, occupants);
+            Assert.That(matches[0].Status, Is.EqualTo(FtmMatchStatus.Unique));
+            Assert.That(occupants, Is.EqualTo(new[] { 1, 0, 77 }));
+            occupants[0] = 999;
+            FtmFrameMapper.Map(frames, 1, timings, 2, 1000, 1000, matches, occupants);
+            Assert.That(matches[0].Status, Is.EqualTo(FtmMatchStatus.Unique));
+            Assert.That(occupants, Is.EqualTo(new[] { 1, 0, 77 }));
+        }
+
+        [Test]
+        public void PreallocatedMapperRejectsMissingOrInsufficientOccupancyScratch()
+        {
+            var frames = new[] { new FrameMark(7, 150, true) };
+            var timings = new[] { Datum(100), Datum(200) };
+            var matches = new FtmMatch[1];
+            Assert.Throws<ArgumentNullException>(() =>
+                FtmFrameMapper.Map(frames, 1, timings, 2, 1000, 1000, matches, null));
+            Assert.Throws<ArgumentException>(() =>
+                FtmFrameMapper.Map(frames, 1, timings, 2, 1000, 1000, matches, new int[1]));
+        }
+
+        [Test]
+        public void PreallocatedMapperRetainsExistingParameterValidationPriority()
+        {
+            var frames = new[] { new FrameMark(7, 150, true) };
+            var timings = new[] { Datum(100), Datum(200) };
+            var matches = new FtmMatch[1];
+            var frequencyError = Assert.Throws<ArgumentOutOfRangeException>(() =>
+                FtmFrameMapper.Map(frames, 1, timings, 2, 0, 1000, matches, Array.Empty<int>()));
+            Assert.That(frequencyError.ParamName, Is.EqualTo("qpcFreq"));
+            var frameError = Assert.Throws<ArgumentNullException>(() =>
+                FtmFrameMapper.Map(null, 1, timings, 2, 1000, 1000, matches, null));
+            Assert.That(frameError.ParamName, Is.EqualTo("frames"));
+        }
+
+        [Test]
+        public void PreallocatedMapperKeepsExactIntegerTickBoundaries()
+        {
+            const ulong start = 9007199254740992ul;
+            var timings = new[] { Datum(start), Datum(start + 1), Datum(start + 2) };
+            var matches = new FtmMatch[1];
+            FtmFrameMapper.Map(new[] { new FrameMark(7, (long)start + 1, true) }, 1,
+                timings, 3, 997, 997, matches, new int[3]);
+            Assert.That(matches[0].Status, Is.EqualTo(FtmMatchStatus.Unique));
+            Assert.That(timings[matches[0].TimingIndex].Start, Is.EqualTo(start + 1));
+        }
+
+        [TestCase(0, 10.0)]
+        [TestCase(1, 8.0)]
+        [TestCase(2, 5.0)]
+        public void ZeroCpuMainOrRenderTimeMustBeCompletedWithoutReplacingReceiptOrZeroPresent(
+            int field, double expected)
+        {
+            var ledger = new FtmLedger(1);
+            var first = Datum(100);
+            if (field == 0) first.CpuMs = 0;
+            else if (field == 1) first.MainMs = 0;
+            else first.RenderMs = 0;
+            first.ReceiptFrame = 4;
+            first.ReceiptQpc = 400;
+            ledger.Ingest(first);
+            var completion = Datum(100);
+            completion.PresentMs = 7;
+            completion.ReceiptFrame = 11;
+            completion.ReceiptQpc = 1100;
+            ledger.Ingest(completion);
+            FtmDatum actual = ledger.Get(0);
+            Assert.That(field == 0 ? actual.CpuMs : field == 1 ? actual.MainMs : actual.RenderMs,
+                Is.EqualTo(expected));
+            Assert.That(actual.PresentMs, Is.Zero);
+            Assert.That(actual.ReceiptFrame, Is.EqualTo(4));
+            Assert.That(actual.ReceiptQpc, Is.EqualTo(400));
+            Assert.That(ledger.RevisionCount, Is.EqualTo(1));
+            Assert.That(ledger.Count, Is.EqualTo(1));
+        }
+
+        [TestCase(0)]
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        [TestCase(31)]
+        [TestCase(32)]
+        [TestCase(127)]
+        public void NativePrefixSortHandlesReverseOrderAndHeapBoundarySizes(int count)
+        {
+            var starts = new ulong[count];
+            for (int i = 0; i < count; i++) starts[i] = (ulong)(count - i) * 17;
+            AssertNativePrefixSort(starts);
+        }
+
+        [TestCase(424242)]
+        [TestCase(20261021)]
+        [TestCase(8675309)]
+        public void NativePrefixSortMatchesAnIndependentOracleForSeededPermutations(int seed)
+        {
+            var starts = new ulong[127];
+            for (int i = 0; i < starts.Length; i++) starts[i] = (ulong)i * 17 + 1;
+            var random = new System.Random(seed);
+            for (int i = starts.Length - 1; i > 0; i--)
+            {
+                int other = random.Next(i + 1);
+                ulong value = starts[i];
+                starts[i] = starts[other];
+                starts[other] = value;
+            }
+            AssertNativePrefixSort(starts);
+        }
+
+        [Test]
+        public void NativePrefixSortKeepsUnsignedLargeKeysAndTheirRawPayloadsTogether()
+            => AssertNativePrefixSort(new[] { ulong.MaxValue, 1ul, (1ul << 63) + 1,
+                (ulong)long.MaxValue, (1ul << 53) + 3, ulong.MaxValue - 1, 2ul });
+
+        private static void AssertNativePrefixSort(ulong[] starts)
+        {
+            var timings = new FtmDatum[starts.Length + 2];
+            for (int i = 0; i < starts.Length; i++) timings[i] = TaggedDatum(starts[i], i);
+            // Invalid zero and small keys outside the prefix must never move into its sorted range.
+            timings[starts.Length] = TaggedDatum(0, 501);
+            timings[starts.Length + 1] = TaggedDatum(2, 502);
+            var before = (FtmDatum[])timings.Clone();
+            var expected = (ulong[])starts.Clone();
+            Array.Sort(expected);
+            FtmFrameMapper.Map(Array.Empty<FrameMark>(), 0, timings, starts.Length,
+                1000, 1000, Array.Empty<FtmMatch>(), new int[starts.Length]);
+            for (int i = 0; i < starts.Length; i++)
+                AssertRawTiming(before[Array.IndexOf(starts, expected[i])], timings[i]);
+            AssertRawTiming(before[starts.Length], timings[starts.Length]);
+            AssertRawTiming(before[starts.Length + 1], timings[starts.Length + 1]);
+        }
+
+        private static FtmDatum TaggedDatum(ulong start, int tag)
+            => new FtmDatum(start, tag + 0.125,
+                tag % 2 == 0 ? tag + 0.25 : BitConverter.Int64BitsToDouble(long.MinValue),
+                tag + 0.375, tag + 0.5,
+                BitConverter.Int64BitsToDouble(0x7ff8000000000001L + tag), tag * 17L + 1, tag * 1000L + 5);
+
+        private static void AssertRawTiming(FtmDatum expected, FtmDatum actual)
+        {
+            Assert.That(actual.Start, Is.EqualTo(expected.Start));
+            Assert.That(BitConverter.DoubleToInt64Bits(actual.CpuMs), Is.EqualTo(BitConverter.DoubleToInt64Bits(expected.CpuMs)));
+            Assert.That(BitConverter.DoubleToInt64Bits(actual.MainMs), Is.EqualTo(BitConverter.DoubleToInt64Bits(expected.MainMs)));
+            Assert.That(BitConverter.DoubleToInt64Bits(actual.PresentMs), Is.EqualTo(BitConverter.DoubleToInt64Bits(expected.PresentMs)));
+            Assert.That(BitConverter.DoubleToInt64Bits(actual.RenderMs), Is.EqualTo(BitConverter.DoubleToInt64Bits(expected.RenderMs)));
+            Assert.That(BitConverter.DoubleToInt64Bits(actual.GpuMs), Is.EqualTo(BitConverter.DoubleToInt64Bits(expected.GpuMs)));
+            Assert.That(actual.ReceiptFrame, Is.EqualTo(expected.ReceiptFrame));
+            Assert.That(actual.ReceiptQpc, Is.EqualTo(expected.ReceiptQpc));
+        }
+
         private static FtmDatum Datum(ulong start, double gpu = 3)
             => new FtmDatum(start, 10, 8, 0, 5, gpu, 9, 900);
 

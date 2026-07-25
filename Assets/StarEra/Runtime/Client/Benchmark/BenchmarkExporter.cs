@@ -38,6 +38,11 @@ namespace StarEra.Client.Benchmark
             public string mode;
             public int actorCount, frames;
             public ulong firstTick, lastTick;
+            public ulong sampleTicks;
+            public double simulatedSeconds, sampleWallSeconds, maturedWallSeconds, closingFrameSeconds;
+            public double finalDebtSeconds, workloadConservationErrorSeconds;
+            public int clampedFrames;
+            public bool workloadComparable;
             public string[] failures;
             public Metrics metrics;
         }
@@ -76,6 +81,7 @@ namespace StarEra.Client.Benchmark
             public BenchmarkClockProof Proof;
             public readonly Availability Availability = new Availability();
             public int First = -1, Last = -1;
+            public bool WorkloadComparable;
         }
 
         public static bool Export(BenchmarkCapture capture)
@@ -266,6 +272,14 @@ namespace StarEra.Client.Benchmark
             double seconds = Duration(capture, first.EntryQpc, last.NextEntryQpc) / 1000d;
             Require(Finite(seconds) && seconds >= capture.Options.SampleSeconds,
                 result, "The full managed sampling window is shorter than the required duration.");
+            double matured = Duration(capture, first.EntryQpc, last.EntryQpc) / 1000d;
+            double simulated = last.TickEnd >= first.TickStart ? (last.TickEnd - first.TickStart) / 60d : double.NaN;
+            double error = matured - simulated - capture.FinalDebtSeconds;
+            bool conserved = Finite(error) && Math.Abs(error) <= Math.Max(0.000001, 2d / capture.Clock.Frequency);
+            Require(conserved, result, "Sample tick and wall/debt conservation is inconsistent.");
+            double closing = Duration(capture, last.EntryQpc, last.NextEntryQpc) / 1000d;
+            result.WorkloadComparable = conserved && capture.FinalDebtSeconds >= 0
+                && capture.FinalDebtSeconds < 1d / 60 && Finite(closing) && closing <= 4d / 60 + 0.000001;
         }
 
         private static bool Ordered(BenchmarkFrame frame)
@@ -348,15 +362,30 @@ namespace StarEra.Client.Benchmark
 
         private static Summary BuildSummary(BenchmarkCapture capture, Analysis analysis, Metrics metrics)
         {
-            return new Summary
+            var summary = new Summary
             {
                 passed = analysis.Failures.Count == 0, preflight = capture.Options.Preflight,
                 simulationBurst = capture.SimulationBurst, poseBurst = capture.PoseBurst,
                 mode = capture.Options.Mode.ToString(), actorCount = capture.Options.ActorCount,
                 frames = analysis.Availability.sampleFrames, failures = analysis.Failures.ToArray(), metrics = metrics,
                 firstTick = analysis.First >= 0 ? capture.Frames.Items[analysis.First].TickStart : 0,
-                lastTick = analysis.Last >= 0 ? capture.Frames.Items[analysis.Last].TickEnd : 0
+                lastTick = analysis.Last >= 0 ? capture.Frames.Items[analysis.Last].TickEnd : 0,
+                finalDebtSeconds = capture.FinalDebtSeconds, clampedFrames = capture.ClampedFrames,
+                workloadComparable = analysis.WorkloadComparable
             };
+            if (analysis.First >= 0 && analysis.Last >= 0)
+            {
+                var first = capture.Frames.Items[analysis.First];
+                var last = capture.Frames.Items[analysis.Last];
+                summary.sampleTicks = last.TickEnd >= first.TickStart ? last.TickEnd - first.TickStart : 0;
+                summary.simulatedSeconds = summary.sampleTicks / 60d;
+                summary.sampleWallSeconds = Duration(capture, first.EntryQpc, last.NextEntryQpc) / 1000d;
+                summary.maturedWallSeconds = Duration(capture, first.EntryQpc, last.EntryQpc) / 1000d;
+                summary.closingFrameSeconds = Duration(capture, last.EntryQpc, last.NextEntryQpc) / 1000d;
+                summary.workloadConservationErrorSeconds = summary.maturedWallSeconds
+                    - summary.simulatedSeconds - capture.FinalDebtSeconds;
+            }
+            return summary;
         }
 
         private static Config BuildConfig(BenchmarkCapture capture, Summary summary)

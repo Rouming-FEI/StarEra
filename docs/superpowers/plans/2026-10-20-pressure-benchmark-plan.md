@@ -10,6 +10,8 @@
 
 **2026-10-21 检查点：** 采样代码和脚本已落地，最近一次全量 EditMode 为373/373；随后 heapsort 的 Host 回归通过（11个排序案例、1000个随机前缀、15个参数检查、12个边界检查、1000次预热后Map调用分配0 bytes）。这不是 IL2CPP 分配证据。完整 PlayMode32、Unity新增11例排序回归及构建被许可证阻止：Editor退出198、access token unavailable、no valid license。Hub启动后重试仍失败，等待恢复原有许可证；未启动真实Player预检、18轮矩阵或Development诊断。详见 [验证记录](../../development/pressure-benchmark-verification.md)。
 
+**后续恢复：** 用户重新登录后，完整 PlayMode32/32及Timing75+Drain29共104/104定向回归通过；新增11项Unity排序用例已运行。普通Release IL2CPP构建已启动，真实Player预检、18轮矩阵及Development诊断仍待执行。
+
 ## 固定合同
 
 - 模式：ReferenceMain、ReferenceJobs、DotsJobs；资产、反馈、布局、命令、相机与渲染设置一致。
@@ -55,7 +57,7 @@ public static void FillCommands(uint seed, ulong tick, CombatCommand[] destinati
 
 - [x] 32个命令使用稳定ID1..32，tick相位1/16/36普攻、90闪避、150突进、200范围斩，叠加Respawn。方向用无状态hash生成，不能读world.Health；按不同0..4tick帧分组仍逐tick相同。
 - [x] 对新布局运行4200tick双世界对照；离散字段/事件精确，有限姿态容差0.0001。六类动作、死亡/复活计数必须实际非零，分批用例不能用帧末Action误分类早期事件。
-- [ ] 所有原有135 EditMode与30 PlayMode继续通过，记录新用例RED/GREEN后小批提交。
+- [x] 所有原有135 EditMode与30 PlayMode继续通过，记录新用例RED/GREEN后小批提交。
 
 ## 任务2：采样结构与时钟
 

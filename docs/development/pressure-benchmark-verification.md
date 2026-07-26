@@ -29,6 +29,8 @@
 | Scene 接管 RED | 1 failed | 缺失 Bootstrap 行为导致失败 |
 | 全量 EditMode | 315 / 315 passed | 新旧算法、两档完整回放与采样基础设施 |
 | 审查修复后全量 EditMode | 373 / 373 passed | observation、排空、零值补全和工作量守恒 |
+| 2026-10-21 完整 PlayMode | 32 / 32 passed | 包含场景隔离及未激活会话显式释放 |
+| heapsort 后定向 EditMode | 104 / 104 passed | Timing75 与 Drain29，包含新增11项排序回归 |
 
 200 实体新布局的 4200 tick 对照已通过，包含六类玩家动作、2848 次命中、794 次死亡和 710 次复活。
 500 实体回放输出 6064 次命中、1829 次死亡、1604 次复活及全部六类动作；首次约 245 秒，超过 NUnit 默认 180 秒上限而记为失败。
@@ -42,7 +44,7 @@
 首轮全量 PlayMode 为 31 total / 30 passed / 1 failed。
 新测试留下同名空场景，导致后续灰盒用例取错场景；已改为独立 Additive 加载并卸载，等待重跑。
 隔离修复后的组合 PlayMode 为 12 total / 11 passed / 1 failed，唯一失败是新增的未激活释放 RED。
-已补显式 ReleaseResources 与初始化回滚，完整 PlayMode 待重跑。
+已补显式 ReleaseResources 与初始化回滚；2026-10-21 恢复许可证后完整 PlayMode32/32通过。
 
 交叉审查后的行为修复包括：
 
@@ -54,7 +56,7 @@
 
 排序核查发现 BCL Array.Sort 的 IComparer 路径每次分配委托；Host 1000 次预热后 Map 调用产生 64000 bytes。
 已转为原地 heapsort。主代理复跑 Host 证据：11 个排序案例、1000 个随机前缀、15 个参数检查、12 个边界检查全部通过；1000 次预热后 Map8 调用分配 0 bytes。
-此结果仅代表 Host .NET；新增 11 项 Unity 排序用例仍待许可证恢复，不把 Host 计数当作 IL2CPP 实测。
+此分配结果仅代表 Host .NET，不把 Host 计数当作 IL2CPP 实测。随后 Unity 定向 Timing75/75 与 Drain29/29通过，覆盖新增11项排序用例。
 本机 IL2CPP 的 GC.GetAllocatedBytesForCurrentThread 未实现，不能把其返回 0 当作无分配证明。
 
 ## 数据分析脚本
@@ -84,6 +86,9 @@ No valid Unity Editor license found. Please activate your license.
 日志：Logs/playmode-20261021-164834-8279.log。已请求用户在 Unity Hub 恢复原有登录与许可证。
 此问题阻止 PlayMode、IL2CPP 构建及新 Player 采样，不将其记作代码测试失败或通过。
 已启动 Hub 并重试一次，Logs/playmode-20261021-165839-1767.log 再次退出 198；停止重复启动，等待许可证恢复。
+
+用户重新登录后许可证已恢复。Logs/playmode-20261021-222630-8993.xml 为32/32通过；Logs/editmode-20261021-222822-2084.xml 为104/104通过。
+普通 Release IL2CPP 构建于2026-10-21启动，结果待补录；上述历史许可证阻碍不再是当前阻碍。
 
 ## 待验证
 

@@ -1,0 +1,96 @@
+# 压力采样入口验证记录
+
+实际验证日期：2026-10-20 至 2026-10-21。Git 模拟开发日期不代表实际运行日期。
+
+本记录覆盖 M2 的 200/500 实体采样入口，尚不构成 M2 验收或网络容量结论。
+实现计划见 [三模式压力采样](../superpowers/plans/2026-10-20-pressure-benchmark-plan.md)。
+
+## 已固定的比较条件
+
+- ReferenceMain、ReferenceJobs、DotsJobs 使用相同资产、布局、命令和反馈。
+- 200 实体为 32 玩家、160 小怪、8 精英；500 为 32 玩家、448 小怪、20 精英。
+- seed=424242，layoutVersion=1；网络连接数为 0。
+- 正式协议为普通 Windows IL2CPP、1920×1080、Balanced、D3D11、VSync=0、targetFrameRate=-1。
+- 至少 10 秒暖机并精确停在 tick 600，再采样 60 秒；短预检独立标记为 2 秒/tick 120 和 3 秒采样。
+- 每帧最多补 4 tick，保留未完成的时间债务；结果必须同时给出实际 tick 数，不能用较少模拟工作证明提升。
+- 相机计数分别报告 eligible Body、视锥与完整 AABB 入屏，不表示每个 Body 均有未遮挡像素。
+- QPC 为主时钟；FTM 必须通过固定停顿探针及完整源帧区间验证，禁止按接收帧减常量猜源帧。
+
+## 当前运行证据
+
+| 运行 | 实际输出 | 说明 |
+|---|---|---|
+| 新增算法 RED | 101 total / 101 failed | 缺失实现导致失败；编译成功 |
+| 参数校验 | 18 / 18 passed | 三模式、数量、重复/缺失参数与预检隔离 |
+| 计时算法 | 57 / 57 passed | 分位数、重复补全、晚到、大整数时间戳和区间歧义 |
+| 原生 QPC | 8 / 8 passed | Editor 中实际调用 Windows QPC；不替代 IL2CPP 证据 |
+| 固定缓冲 | 7 / 7 passed | 容量、边界与粘滞溢出 |
+| 指定相机计数 | 2 / 2 passed | 完整/部分入屏、背面、layer 与 Renderer 状态 |
+| Scene 接管 RED | 1 failed | 缺失 Bootstrap 行为导致失败 |
+| 全量 EditMode | 315 / 315 passed | 新旧算法、两档完整回放与采样基础设施 |
+| 审查修复后全量 EditMode | 373 / 373 passed | observation、排空、零值补全和工作量守恒 |
+
+200 实体新布局的 4200 tick 对照已通过，包含六类玩家动作、2848 次命中、794 次死亡和 710 次复活。
+500 实体回放输出 6064 次命中、1829 次死亡、1604 次复活及全部六类动作；首次约 245 秒，超过 NUnit 默认 180 秒上限而记为失败。
+仅为长回放指定 600 秒超时后，完整重跑通过：200 实体约 32.76 秒，500 约 212.00 秒。
+这些是 Editor 正确性测试用时，不能用作 Player 性能结果；负载未缩短。
+
+快速组合测试曾输出 79 total / 69 passed / 10 failed。
+10 个失败均定位到 EditMode 夹具的 SendMessage 调用触发 ShouldRunBehaviour 断言，已改为夹具内受控调用 Awake。
+真正的 Unity 生命周期另由 PlayMode 与 Player 验证，不修改 ActorView 的生产生命周期。
+
+首轮全量 PlayMode 为 31 total / 30 passed / 1 failed。
+新测试留下同名空场景，导致后续灰盒用例取错场景；已改为独立 Additive 加载并卸载，等待重跑。
+隔离修复后的组合 PlayMode 为 12 total / 11 passed / 1 failed，唯一失败是新增的未激活释放 RED。
+已补显式 ReleaseResources 与初始化回滚，完整 PlayMode 待重跑。
+
+交叉审查后的行为修复包括：
+
+- 相同 FTM raw payload 合并为出现次数和末次 receipt；新 key、无效值及每次位模式变化仍保留原行。每次查询的返回/重复/变化数单独记录。
+- Drain 至少经过 8 个渲染帧，再检查全部采样行的封闭唯一来源及必需 CPU/Main/GPU 字段；未齐继续原工作路径，最长等待 5 秒。
+- Ledger 的 CPU/Main/Render 零值允许补齐，Present 零值合法。
+- 输出实际 tick、模拟秒数、墙钟秒数、债务及 workloadComparable。债务守恒异常使数据失败；慢轮保留，但不能用于较少工作量的收益比较。
+- 预检和矩阵锁定完整 runtime 指纹与 build GUID，只有进程、日志、图像及产物全部通过后才生成成功收据；拒绝重复 runId 和错误轮次。
+
+排序核查发现 BCL Array.Sort 的 IComparer 路径每次分配委托；Host 1000 次预热后 Map 调用产生 64000 bytes。
+已转为原地 heapsort。主代理复跑 Host 证据：11 个排序案例、1000 个随机前缀、15 个参数检查、12 个边界检查全部通过；1000 次预热后 Map8 调用分配 0 bytes。
+此结果仅代表 Host .NET；新增 11 项 Unity 排序用例仍待许可证恢复，不把 Host 计数当作 IL2CPP 实测。
+本机 IL2CPP 的 GC.GetAllocatedBytesForCurrentThread 未实现，不能把其返回 0 当作无分配证明。
+
+## 数据分析脚本
+
+使用合成 CSV 验证，不能当作游戏性能数据：
+
+```text
+Analyzer fixture: PASS (18 rows, 6 ranges, P95=40ms)
+Analyzer negative fixture: PASS (rejects reported P95=41ms when raw P95=40ms)
+```
+
+分析器从逐帧 QPC 重新计算墙钟分位数，再输出每轮结果及三次范围；不只给池化均值。
+单轮和矩阵脚本的实际 Player 门禁仍待运行验证。
+
+审查修复后的脚本合成回归由主代理重跑，24 项通过，包含完整构建/来源指纹、成功收据、重复轮次、GUID、原生 Assertion、图像及慢轮保留。
+
+## 2026-10-21 环境阻碍
+
+完整 PlayMode 重跑在 Editor 启动时退出，未进入测试：
+
+```text
+Unity exit code: 198
+Error: Access token is unavailable
+No valid Unity Editor license found. Please activate your license.
+```
+
+日志：Logs/playmode-20261021-164834-8279.log。已请求用户在 Unity Hub 恢复原有登录与许可证。
+此问题阻止 PlayMode、IL2CPP 构建及新 Player 采样，不将其记作代码测试失败或通过。
+已启动 Hub 并重试一次，Logs/playmode-20261021-165839-1767.log 再次退出 198；停止重复启动，等待许可证恢复。
+
+## 待验证
+
+- 全量 EditMode 与 PlayMode 回归。
+- 普通 IL2CPP Release 构建，以及六种组合的短预检和准备图。
+- FTM/QPC 当前构建的经验时钟与源帧证明、完整边界、真实实体/视图和 Burst AOT。
+- 18 个独立进程的正式采样及原始产物复核。
+- 独立 Development 诊断；普通 Player 不可用的 worker CPU 指标明确记 N/A。
+
+未采集上述证据前，不宣称主线程负载降低、60 FPS 达标、200+ 实体性能达标或完成 M2。

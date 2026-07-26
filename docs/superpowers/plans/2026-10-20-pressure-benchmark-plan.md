@@ -8,6 +8,8 @@
 
 **Tech Stack:** Unity6000.3.10f1/HDRP17.3.0、Entities1.4.4、Burst1.8.28、Collections2.6.4；Windows x64 IL2CPP。沿用已批准的M2设计，不接网络，不产生32连接容量结论。
 
+**2026-10-21 检查点：** 采样代码和脚本已落地，最近一次全量 EditMode 为373/373；随后 heapsort 的 Host 回归通过（11个排序案例、1000个随机前缀、15个参数检查、12个边界检查、1000次预热后Map调用分配0 bytes）。这不是 IL2CPP 分配证据。完整 PlayMode32、Unity新增11例排序回归及构建被许可证阻止：Editor退出198、access token unavailable、no valid license。Hub启动后重试仍失败，等待恢复原有许可证；未启动真实Player预检、18轮矩阵或Development诊断。详见 [验证记录](../../development/pressure-benchmark-verification.md)。
+
 ## 固定合同
 
 - 模式：ReferenceMain、ReferenceJobs、DotsJobs；资产、反馈、布局、命令、相机与渲染设置一致。
@@ -44,23 +46,23 @@
 
 ## 任务1：确定性负载
 
-- [ ] BenchmarkScenario.ValidateCount只接受200/500；KindAt、PositionAt、FillCommands有明确ID/长度/tick边界。先添加失败用例，确认错误来自缺失行为。
+- [x] BenchmarkScenario.ValidateCount只接受200/500；KindAt、PositionAt、FillCommands有明确ID/长度/tick边界。先添加失败用例，确认错误来自缺失行为。
 
 ```csharp
 public static void Spawn(ICombatWorld world, int actorCount);
 public static void FillCommands(uint seed, ulong tick, CombatCommand[] destination);
 ```
 
-- [ ] 32个命令使用稳定ID1..32，tick相位1/16/36普攻、90闪避、150突进、200范围斩，叠加Respawn。方向用无状态hash生成，不能读world.Health；按不同0..4tick帧分组仍逐tick相同。
-- [ ] 对新布局运行4200tick双世界对照；离散字段/事件精确，有限姿态容差0.0001。六类动作、死亡/复活计数必须实际非零，分批用例不能用帧末Action误分类早期事件。
+- [x] 32个命令使用稳定ID1..32，tick相位1/16/36普攻、90闪避、150突进、200范围斩，叠加Respawn。方向用无状态hash生成，不能读world.Health；按不同0..4tick帧分组仍逐tick相同。
+- [x] 对新布局运行4200tick双世界对照；离散字段/事件精确，有限姿态容差0.0001。六类动作、死亡/复活计数必须实际非零，分批用例不能用帧末Action误分类早期事件。
 - [ ] 所有原有135 EditMode与30 PlayMode继续通过，记录新用例RED/GREEN后小批提交。
 
 ## 任务2：采样结构与时钟
 
-- [ ] BenchmarkOptions解析 --benchmark、--benchmark-mode、--benchmark-count、--benchmark-id、--benchmark-output、--benchmark-preflight。正式模式固定10s/60s；preflight独立标记，不混入正式18轮。
-- [ ] BenchmarkData预分配131072帧、FTM记录与有限phase/tick记录；追加失败标Overflow且整轮失败。起止原始ticks/frequency保留，phase不可重叠相加冒充CPU总耗时。
-- [ ] BenchmarkClock使用QueryPerformanceCounter/QueryPerformanceFrequency；启动验证非零频率与单调性，记录PInvoke计时开销。不要默认Stopwatch原始ticks与QPC同单位。
-- [ ] Timing实现nearest-rank与时钟窗口、FTM ledger和完整区间唯一归属，先写纯函数RED，再GREEN；覆盖空/单样本、溢出、逆序/晚到、重复补全、非有限CPU/GPU、零频率/时间戳和边界歧义。
+- [x] BenchmarkOptions解析 --benchmark、--benchmark-mode、--benchmark-count、--benchmark-id、--benchmark-output、--benchmark-preflight。正式模式固定10s/60s；preflight独立标记，不混入正式18轮。
+- [x] BenchmarkData预分配131072帧、FTM记录与有限phase/tick记录；追加失败标Overflow且整轮失败。原始observation只为新key/位模式变化留行，相同payload累计次数与receipt，每次查询保留返回/重复/变化数。起止原始ticks/frequency保留，phase不可重叠相加冒充CPU总耗时。
+- [x] BenchmarkClock使用QueryPerformanceCounter/QueryPerformanceFrequency；启动验证非零频率与单调性，记录包含循环/检查的摊销读取成本。不要默认Stopwatch原始ticks与QPC同单位。
+- [x] Timing实现nearest-rank与时钟窗口、FTM ledger和完整区间唯一归属，先写纯函数RED，再GREEN；覆盖空/单样本、溢出、逆序/晚到、重复补全、非有限CPU/GPU、零频率/时间戳和边界歧义。
 
 ```csharp
 // FTM源时间换到QPC量纲，仅在短Player验证比例/原点后允许映射。

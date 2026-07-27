@@ -44,7 +44,8 @@ namespace StarEra.Client.Benchmark
             if (options == null) throw new ArgumentNullException(nameof(options));
             Directory.CreateDirectory(options.OutputPath);
             foreach (string path in Directory.GetFiles(options.OutputPath))
-                if (Path.GetFileName(path) != "host.json")
+                // The Runner writes host.json and Unity opens player.log before scene initialization.
+                if (Path.GetFileName(path) != "host.json" && Path.GetFileName(path) != "player.log")
                     throw new IOException("Benchmark output already contains evidence: " + path);
             int quality = Array.IndexOf(QualitySettings.names, "Balanced");
             if (quality < 0) throw new InvalidOperationException("Balanced quality missing.");

@@ -37,6 +37,9 @@ namespace StarEra.Tests
         public IEnumerator BenchmarkTakesOverBeforeTheNormalControllerSpawnsTenViews()
         {
             folder = Path.Combine(Path.GetTempPath(), "StarEraBenchmarkTests", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            // Unity creates the current Player log before the scene-loaded benchmark hook runs.
+            File.WriteAllText(Path.Combine(folder, "player.log"), "current startup log");
             var options = BenchmarkOptions.Parse(new[] { "--benchmark", "--benchmark-mode", "DotsJobs",
                 "--benchmark-count", "200", "--benchmark-id", "scene-test", "--benchmark-output", folder });
             BenchmarkSession session = null;
@@ -56,6 +59,7 @@ namespace StarEra.Tests
                 yield return null;
                 Assert.That(session, Is.Not.Null);
                 Assert.That(session.Views.Count, Is.EqualTo(200));
+                Assert.That(File.ReadAllText(Path.Combine(folder, "player.log")), Is.EqualTo("current startup log"));
                 Assert.That(UnityEngine.Object.FindObjectsByType<ActorView>(FindObjectsSortMode.None).Length, Is.EqualTo(200));
                 Assert.That(UnityEngine.Object.FindObjectsByType<CombatSceneController>(FindObjectsSortMode.None), Is.Empty);
                 Camera pressureCamera = null;

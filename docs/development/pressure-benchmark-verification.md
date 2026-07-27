@@ -42,7 +42,7 @@
 真正的 Unity 生命周期另由 PlayMode 与 Player 验证，不修改 ActorView 的生产生命周期。
 
 首轮全量 PlayMode 为 31 total / 30 passed / 1 failed。
-新测试留下同名空场景，导致后续灰盒用例取错场景；已改为独立 Additive 加载并卸载，等待重跑。
+新测试留下同名空场景，导致后续灰盒用例取错场景；已改为独立 Additive 加载并卸载，后续完整重跑通过。
 隔离修复后的组合 PlayMode 为 12 total / 11 passed / 1 failed，唯一失败是新增的未激活释放 RED。
 已补显式 ReleaseResources 与初始化回滚；2026-10-21 恢复许可证后完整 PlayMode32/32通过。
 
@@ -69,7 +69,7 @@ Analyzer negative fixture: PASS (rejects reported P95=41ms when raw P95=40ms)
 ```
 
 分析器从逐帧 QPC 重新计算墙钟分位数，再输出每轮结果及三次范围；不只给池化均值。
-单轮和矩阵脚本的实际 Player 门禁仍待运行验证。
+单轮门禁已在真实 Player 拒绝 GPU 缺失轮次；成功收据路径及矩阵仍待实际运行验证。
 
 审查修复后的脚本合成回归由主代理重跑，24 项通过，包含完整构建/来源指纹、成功收据、重复轮次、GUID、原生 Assertion、图像及慢轮保留。
 
@@ -88,13 +88,36 @@ No valid Unity Editor license found. Please activate your license.
 已启动 Hub 并重试一次，Logs/playmode-20261021-165839-1767.log 再次退出 198；停止重复启动，等待许可证恢复。
 
 用户重新登录后许可证已恢复。Logs/playmode-20261021-222630-8993.xml 为32/32通过；Logs/editmode-20261021-222822-2084.xml 为104/104通过。
-普通 Release IL2CPP 构建于2026-10-21启动，结果待补录；上述历史许可证阻碍不再是当前阻碍。
+普通 Release IL2CPP 构建随后成功，详情见下一节；上述历史许可证阻碍不再是当前阻碍。
+
+## 普通 IL2CPP 构建与真实短预检
+
+两次普通 Release 构建均成功，errors=0、warnings=0，使用 Release/OptimizeSpeed、Frame Timing Stats。
+当前 buildGuid=e48a2cdecc594e16a064ccbcbcdd2a35；构建摘要和源码/产物指纹保留于 Builds/WindowsRelease。
+首次 Player 因入口把本次 player.log 误认为旧产物而退出2；新增回归捕捉后修复，完整 PlayMode32/32再次通过，再重建出当前版本。
+
+实际设备确认：i7-13650HX、RTX4060 Laptop GPU、16068MB RAM、1920×1080、Balanced、D3D11、VSync0、targetFrameRate=-1，非Development IL2CPP。
+
+| 真实短预检 | CPU源帧 | GPU有效/缺失 | 时钟探针 | 当前门禁 |
+|---|---|---|---|---|
+| ReferenceMain/200 | 984/984 | 900/84 | 6/6，最小边界33.6us | 失败：5s后仍缺GPU |
+| DotsJobs/500 | 776/776 | 524/252 | 6/6，最小边界48.9us | 失败：5s后仍缺GPU |
+
+两轮均在真实Player完成4200tick双世界对照，六动作mask126，命中/死亡/复活计数与Editor相同；500实体轮的simulationBurst与poseBurst均true。
+两轮从精确tick120开始采样，推进179tick，暖机至少2s；源帧映射无Missing/Ambiguous/NoSuccessor、无缓冲溢出。准备图已人工查看，200/500实体布局完整在画面内。
+
+原始产物保留，不覆盖、不视为正式预检通过：
+
+- Builds/BenchmarkRuns/ReferenceMain-200-preflight-20261021-224913-2745
+- Builds/BenchmarkRuns/DotsJobs-500-preflight-20261021-225306-3514
+
+Unity官方说明四帧延迟不保证GPU资源可用或返回结果正确；见 [6000.3 FTM 数据可用性](https://docs.unity3d.com/6000.3/Documentation/Manual/frame-timing-manager.html)。
+当前等待确认GPU缺失规则：完整CPU数据与GPU有效数/缺失率分别报告（不补0、不据缺失GPU数据计算改善百分比），或继续要求逐帧GPU无缺失后再启动矩阵。规则未定前不修改门禁，18轮尚未启动。
 
 ## 待验证
 
-- 全量 EditMode 与 PlayMode 回归。
-- 普通 IL2CPP Release 构建，以及六种组合的短预检和准备图。
-- FTM/QPC 当前构建的经验时钟与源帧证明、完整边界、真实实体/视图和 Burst AOT。
+- 剩余组合及最终门禁下六种组合的成功短预检；现有两轮失败产物保持原状。
+- 最终构建的 FTM/QPC 时钟与源帧证明、完整边界、真实实体/视图和 Burst AOT。
 - 18 个独立进程的正式采样及原始产物复核。
 - 独立 Development 诊断；普通 Player 不可用的 worker CPU 指标明确记 N/A。
 

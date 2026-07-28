@@ -112,7 +112,7 @@ No valid Unity Editor license found. Please activate your license.
 - Builds/BenchmarkRuns/DotsJobs-500-preflight-20261021-225306-3514
 
 Unity官方说明四帧延迟不保证GPU资源可用或返回结果正确；见 [6000.3 FTM 数据可用性](https://docs.unity3d.com/6000.3/Documentation/Manual/frame-timing-manager.html)。
-当前等待确认GPU缺失规则：完整CPU数据与GPU有效数/缺失率分别报告（不补0、不据缺失GPU数据计算改善百分比），或继续要求逐帧GPU无缺失后再启动矩阵。规则未定前不修改门禁，18轮尚未启动。
+用户于2026-10-22确认规则A：CPU/Main及源帧完整性继续硬校验，GPU有效数、缺失数与比例分开报告；不补0，全部缺失时分位数N/A，有缺失时不计算GPU改善百分比。实施协议标记AvailabilityOnlyV1，重建后重新执行六组预检，旧失败产物不补发成功收据。18轮尚未启动。
 
 ## 独立 Development Profiler 诊断
 

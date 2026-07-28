@@ -20,6 +20,7 @@
 - Preparing预热世界/Jobs/材质/相机并截一次准备图，随后至少10秒且推进到tick600暖机；三模式从相同tick600状态开始连续60秒采样，完整保留跨截止点的最后一帧。
 - max4tick补帧，债务、累计tick、落后量与任何丢弃墙钟显式记录；不能用较少模拟工作伪造更快结果。采样期不扩容、写盘、截图或逐帧格式化。
 - 正式构建为普通IL2CPP，1080p/Balanced/VSync0/targetFrameRate=-1/固定D3D11；Development诊断独立输出，不混用分位数。
+- 用户于2026-10-22确认GPU规则A（AvailabilityOnlyV1）：全部采样CPU/Main及源帧必须完整；GPU仅统计有效数、缺失数/比例，全部缺失时分位数N/A。有任何缺失均不得计算GPU改善百分比。Drain至少8帧，CPU/source不齐最长等待5秒，GPU不单独延长等待；旧失败产物不补发成功收据，重建后重跑六组预检。
 - 每帧记录alive/dead、视图、eligible Body、frustum与完整AABB入屏数量。仅声明视锥/入屏计数，不伪称所有Body均有未遮挡像素；布局必须经Player图像复核。
 
 ## 文件分工

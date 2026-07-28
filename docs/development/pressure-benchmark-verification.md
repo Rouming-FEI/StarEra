@@ -1,6 +1,6 @@
 # 压力采样入口验证记录
 
-实际验证日期：2026-10-20 至 2026-10-21。Git 模拟开发日期不代表实际运行日期。
+实际验证日期：2026-10-20 至 2026-10-22。Git 模拟开发日期不代表实际运行日期。
 
 本记录覆盖 M2 的 200/500 实体采样入口，尚不构成 M2 验收或网络容量结论。
 实现计划见 [三模式压力采样](../superpowers/plans/2026-10-20-pressure-benchmark-plan.md)。
@@ -114,11 +114,48 @@ No valid Unity Editor license found. Please activate your license.
 Unity官方说明四帧延迟不保证GPU资源可用或返回结果正确；见 [6000.3 FTM 数据可用性](https://docs.unity3d.com/6000.3/Documentation/Manual/frame-timing-manager.html)。
 当前等待确认GPU缺失规则：完整CPU数据与GPU有效数/缺失率分别报告（不补0、不据缺失GPU数据计算改善百分比），或继续要求逐帧GPU无缺失后再启动矩阵。规则未定前不修改门禁，18轮尚未启动。
 
+## 独立 Development Profiler 诊断
+
+2026-10-21 构建 Development IL2CPP 成功，0 errors / 0 warnings，耗时8分32秒。
+buildGuid=f44fc3440a174da2adb58448814a3b2f，输出为 Builds/Windows，与 Release 分开。
+直接启动 DotsJobs/500 短预检并使用 Profiler binary log；未启用 Deep Profiling，未生成正式成功收据。
+进程退出2，summary仅列出 Development 正式配置拒绝及103/678帧GPU缺失；两项失败均保留。
+
+产物：Builds/Diagnostics/DotsJobs-500-profile-20261021-230611-1407。
+timeline.raw 为657582287 bytes，SHA256为 EB7B072D0BCE7A74D1C41D7D58E84309F14A2FE8FDE8BB9FB70BF095F1053B2B。
+
+新增 Editor/BenchmarkProfileExport.cs 离线读取实际线程、Jobs/同步范围及内存计数器，输出CSV与summary。
+执行入口为 StarEra.Editor.BenchmarkProfileExport.Export；--profile-input要求raw绝对路径，--profile-output要求尚不存在的绝对目录，拒绝覆盖。
+首次实际编译发现 ProfilerUserSettings 类型不可访问；此前仅核查属性public，遗漏声明类型可见性。
+已删除内部类型调用，不反射修改历史容量。同版本 Editor 随后编译及 LoadProfile 成功，exit0。
+默认历史首次实际载入811–2810共2000帧，后续重读同一raw时仅载入1627–2810共1184帧；未修改内部容量设置，逐次记录真实范围，不能宣称覆盖完整启动过程。
+
+```text
+LoadProfile: true; validFrames: 2000; invalidFrames: 0
+foundSimulatorJobs: true; foundPoseJobs: true
+GC Allocated In Frame: available=2000; missing=0; positive=3; recordedZero=1997
+```
+
+原始线程样本包含 Snapshot/AdvanceActors/FindHits/ResolveHits/CommitActors/ClearEvents、CopyActors与ActorPose的Burst执行；既有Worker执行，也有主线程协助执行。
+保存JobHandle.Complete、WaitForJobGroupID、Semaphore.WaitForSignal和StarEra.Pose.Wait范围及子样本数量，不把它们相加冒充纯等待或CPU cycles。
+审查发现Cleanup和Schedule包装标记也会被token匹配计为执行证据；新增Host RED实际复现后，拆为JobCleanup/RelatedJobMarker，只有当前版本已核对的具体Burst样本设置执行标志。26项Host参数/目录/分类回归通过。
+修复后的实际导出再次exit0，载入1447–2810共1364帧，两个执行标志均true、cleanupRows=1362、relatedJobRows=0。日志明确记录内存压力下丢弃Profiler历史；这次范围不覆盖完整Sampling，完整678帧结论仅来自保留的首次2000帧导出。
+
+2026-10-22复核：在1998个重叠帧逐帧比较 ResolveHitsJob与ClearEventsJob的执行次数和运行记录tickCount，两个单次tick作业均完全一致；候选偏移-8至8中只有0满足全部匹配。
+此为当前raw的帧编号经验核对，不是Profiler时间戳与QPC同钟证明。
+由此确认首次导出保留的3秒Sampling窗口1059–1736的678帧均有GC计数器，分配字节数为0 bytes。
+另有Drain第1989帧1568 bytes，以及会话结束后的两帧30159363/4248 bytes；不将其混入采样，也不据短窗口宣称完整60秒或Release零分配。
+
+七项GC/内存计数器均2000帧有效，无冲突。载入范围内GC Used为87437312–87592960 bytes，Total Used为997338922–1294882268 bytes；包含Profiler和导出阶段开销，不用作Release内存基线。
+导出器遇到同帧不同线程counter冲突时记N/A及conflicting，不选大或相加；逐线程冲突值未单独导出，需保留原raw回查。本次七项均无冲突。
+退出日志另有Unity ##utp MemoryLeaks全引擎分类汇总，尚未定位归属；不作无泄漏结论。
+这些证据只证明当前短诊断可读及部分指标可用，Development完整诊断验收仍未完成。
+
 ## 待验证
 
 - 剩余组合及最终门禁下六种组合的成功短预检；现有两轮失败产物保持原状。
 - 最终构建的 FTM/QPC 时钟与源帧证明、完整边界、真实实体/视图和 Burst AOT。
 - 18 个独立进程的正式采样及原始产物复核。
-- 独立 Development 诊断；普通 Player 不可用的 worker CPU 指标明确记 N/A。
+- Development 稳定长窗口与退出内存汇总核查；普通 Player 不可用的 worker CPU 指标明确记 N/A。
 
 未采集上述证据前，不宣称主线程负载降低、60 FPS 达标、200+ 实体性能达标或完成 M2。

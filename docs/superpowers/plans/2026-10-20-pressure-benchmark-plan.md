@@ -8,9 +8,9 @@
 
 **Tech Stack:** Unity6000.3.10f1/HDRP17.3.0、Entities1.4.4、Burst1.8.28、Collections2.6.4；Windows x64 IL2CPP。沿用已批准的M2设计，不接网络，不产生32连接容量结论。
 
-**2026-10-21 检查点：** 采样代码和脚本已落地，最近一次全量 EditMode 为373/373；随后 heapsort 的 Host 回归通过（11个排序案例、1000个随机前缀、15个参数检查、12个边界检查、1000次预热后Map调用分配0 bytes）。这不是 IL2CPP 分配证据。完整 PlayMode32、Unity新增11例排序回归及构建被许可证阻止：Editor退出198、access token unavailable、no valid license。Hub启动后重试仍失败，等待恢复原有许可证；未启动真实Player预检、18轮矩阵或Development诊断。详见 [验证记录](../../development/pressure-benchmark-verification.md)。
+**2026-10-22 检查点：** 采样代码和脚本已落地，最近一次全量 EditMode373/373；随后完整 PlayMode32/32、Timing75+Drain29共104/104定向回归通过。此前许可证阻碍已随用户重新登录恢复。普通Release与独立Development IL2CPP构建均成功；真实RM200/DJ500短预检的CPU源帧完整，但GPU分别缺84/984、252/776帧，严格门禁仍失败。等待GPU缺失规则确认，18轮尚未启动。详见 [验证记录](../../development/pressure-benchmark-verification.md)。
 
-**后续恢复：** 用户重新登录后，完整 PlayMode32/32及Timing75+Drain29共104/104定向回归通过；新增11项Unity排序用例已运行。普通Release IL2CPP构建已启动，真实Player预检、18轮矩阵及Development诊断仍待执行。
+**独立诊断进展：** DJ500 Development短轮raw可实际载入，首次载入2000帧811–2810、重读1184帧1627–2810，逐次以实际范围为准。观察到Burst模拟/姿态Jobs及有效GC/内存计数器；首次导出保留的678帧Sampling中GC记录为0 bytes。部分早期历史未载入，退出内存汇总待核查，不等于完整诊断或M2验收。
 
 ## 固定合同
 
@@ -40,6 +40,7 @@
 | Benchmark/BenchmarkExporter.cs | 配置/环境、CSV、availability与summary导出 |
 | Benchmark/BenchmarkPreflight.cs | 双世界逐tick正确性和FTM时钟/停顿探针 |
 | Editor/WindowsBuild.cs | Release独立输出、FTM开关与构建证据 |
+| Editor/BenchmarkProfileExport.cs | Development raw离线线程/Jobs/同步范围与GC/内存证据 |
 | Tools/Unity/Run-Benchmark.ps1 | 单轮执行、配置/退出/日志/产物校验 |
 | Tools/Unity/Run-BenchmarkMatrix.ps1 | 固定18轮manifest与失败保留 |
 | Tools/Unity/Analyze-Benchmarks.ps1 | 按轮统计、三次范围与原始产物索引 |
@@ -87,10 +88,10 @@ bool contains = ftmStartQpc <= earlyEntry && earlyEntry < nextFtmStartQpc;
 ## 任务4：导出与普通Player预检
 
 - [ ] Exporter在采样/Drain之后输出config/environment、frames.csv、phases.csv、ftm.csv、availability.json、summary.json。保存所有尖峰、实际窗口边界、首尾tick、可见数范围、缺失与重复；N=0为N/A。
-- [ ] WindowsBuild增加BuildRelease入口，输出Builds/WindowsRelease；开启enableFrameTimingStats并记录development/FTM/配置。原Development路径和Smoke入口保留。
+- [x] WindowsBuild增加BuildRelease入口，输出Builds/WindowsRelease；开启enableFrameTimingStats并记录development/FTM/配置。原Development路径和Smoke入口保留。
 - [ ] 独立短Player运行三模式与200/500，确认Burst AOT、真实实体/视图/入屏、无采样期IO/扩容、计时非零。数据不合格立即修复，不进入18轮。
 - [ ] preflight中加入少量已知、不规则主线程60/100ms停顿（只在Preparing），用CPU FrameTiming与区间归属确认源帧身份和时钟比例/原点；频率相同不算证明。所有采样managed帧唯一映射且首尾完整后才能通过FTM窗口。
-- [ ] 独立Player正确性模式对新负载逐tick验证两世界，测试数据不混入正式采样；任何状态/事件差异直接失败。
+- [x] 独立Player正确性模式对新负载逐tick验证两世界，测试数据不混入正式采样；任何状态/事件差异直接失败。RM200与DJ500各4200tick实际通过。
 
 ## 任务5：正式18轮与诊断
 

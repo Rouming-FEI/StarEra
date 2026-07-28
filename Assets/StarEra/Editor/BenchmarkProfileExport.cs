@@ -39,7 +39,7 @@ namespace StarEra.Editor
             public int historyFrameLimit = -1, firstLoadedFrame = -1, lastLoadedFrame = -1;
             public int firstValidFrame = -1, lastValidFrame = -1, loadedFrames, validFrames, invalidFrames;
             public int availableGcFrames, positiveGcFrames, recordedZeroGcFrames;
-            public long threadRows, samples, jobRows, syncRows, cleanupRows;
+            public long threadRows, samples, jobRows, syncRows, cleanupRows, relatedJobRows;
             public CounterSummary[] counters = Array.Empty<CounterSummary>();
             public string[] errors = Array.Empty<string>(), limitations = Array.Empty<string>();
         }
@@ -165,6 +165,7 @@ namespace StarEra.Editor
                         if (kind == "PoseJob") summary.foundPoseJobs = true;
                         if (kind == "SyncRangeNotPureWait") summary.syncRows++;
                         else if (kind == "JobCleanup") summary.cleanupRows++;
+                        else if (kind == "RelatedJobMarker") summary.relatedJobRows++;
                         else summary.jobRows++;
                         Row(jobs, frame, view.threadId, view.threadName, kind, name,
                             view.GetSampleStartTimeNs(sample), view.GetSampleTimeNs(sample),
@@ -271,11 +272,14 @@ namespace StarEra.Editor
 
         private static string Kind(string name)
         {
-            if ((Simulator(name) || Pose(name) || HasToken(name, "CopyActorsJob"))
-                && name.EndsWith(" (Cleanup)", StringComparison.Ordinal)) return "JobCleanup";
-            if (Simulator(name)) return "SimulatorJob";
-            if (Pose(name)) return "PoseJob";
-            if (HasToken(name, "CopyActorsJob")) return "BridgeJob";
+            string job = Simulator(name) ? "SimulatorJob" : Pose(name) ? "PoseJob"
+                : HasToken(name, "CopyActorsJob") ? "BridgeJob" : string.Empty;
+            if (job.Length != 0)
+            {
+                if (name.EndsWith(" (Cleanup)", StringComparison.Ordinal)) return "JobCleanup";
+                // Only the concrete Burst sample names verified in this Unity version prove execution.
+                return name.EndsWith(" (Burst)", StringComparison.Ordinal) ? job : "RelatedJobMarker";
+            }
             if (HasToken(name, "StarEra.Pose.Wait") || HasToken(name, "JobHandle.Complete")
                 || HasToken(name, "WaitForJobGroupID") || HasToken(name, "Semaphore.WaitForSignal")) return "SyncRangeNotPureWait";
             return string.Empty;

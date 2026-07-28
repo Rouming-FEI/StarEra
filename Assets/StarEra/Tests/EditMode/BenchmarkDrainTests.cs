@@ -39,14 +39,16 @@ namespace StarEra.Tests
         [TestCase(double.NaN)]
         [TestCase(double.PositiveInfinity)]
         [TestCase(-1.0)]
-        public void GpuMustBeValidForEveryMappedSourceAndCanArriveLate(double invalid)
+        public void MissingGpuDoesNotInvalidateCompleteCpuAndCanStillArriveLate(double invalid)
         {
             var fixture = new DrainFixture(gpu: invalid);
             var first = fixture.Check();
-            Assert.That(first.Ready, Is.False);
+            Assert.That(first.Ready, Is.True);
             Assert.That(first.InvalidGpu, Is.EqualTo(1));
             fixture.AddNative(1);
-            Assert.That(fixture.Check().Ready, Is.True);
+            var completed = fixture.Check();
+            Assert.That(completed.Ready, Is.True);
+            Assert.That(completed.InvalidGpu, Is.Zero);
         }
 
         [TestCase(false)]
@@ -172,7 +174,6 @@ namespace StarEra.Tests
         [TestCase(2)]
         [TestCase(3)]
         [TestCase(4)]
-        [TestCase(5)]
         public void AnyUnresolvedReadinessCounterBlocksCompletion(int counter)
         {
             var readiness = new DrainReadiness { SampleFrames = 1 };
@@ -182,7 +183,6 @@ namespace StarEra.Tests
                 case 1: readiness.Ambiguous = 1; break;
                 case 2: readiness.NoSuccessor = 1; break;
                 case 3: readiness.InvalidCpu = 1; break;
-                case 4: readiness.InvalidGpu = 1; break;
                 default: readiness.ClockUnavailable = true; break;
             }
             Assert.That(readiness.Ready, Is.False);

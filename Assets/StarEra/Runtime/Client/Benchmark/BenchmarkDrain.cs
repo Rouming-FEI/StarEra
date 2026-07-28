@@ -6,8 +6,9 @@ namespace StarEra.Client.Benchmark
     {
         public int SampleFrames, Missing, Ambiguous, NoSuccessor, InvalidCpu, InvalidGpu;
         public bool ClockUnavailable;
+        // GPU availability is reported separately; only complete CPU/source evidence gates export.
         public bool Ready => SampleFrames > 0 && !ClockUnavailable && Missing == 0 && Ambiguous == 0
-            && NoSuccessor == 0 && InvalidCpu == 0 && InvalidGpu == 0;
+            && NoSuccessor == 0 && InvalidCpu == 0;
     }
 
     public static class BenchmarkDrain

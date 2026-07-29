@@ -202,6 +202,73 @@ namespace StarEra.Tests
                 Combat = new BenchmarkCombatCounts { Alive = 200 }
             };
 
+        [TestCase(0)]
+        [TestCase(2)]
+        [TestCase(5)]
+        public void GpuAvailabilityReportsObservedSubsetAndAllMissingAsUnavailable(int missing)
+        {
+            var capture = GpuHistory(missing);
+            Assert.That(BenchmarkExporter.Export(capture), Is.False, "Synthetic Editor data is not Player acceptance.");
+            var summary = JsonUtility.FromJson<SummaryProbe>(Read("summary.json"));
+            var availability = JsonUtility.FromJson<AvailabilityProbe>(Read("availability.json"));
+            Assert.That(availability.windowMapped, Is.True);
+            Assert.That(availability.gpuPolicy, Is.EqualTo("AvailabilityOnlyV1"));
+            Assert.That(JsonUtility.FromJson<AvailabilityProbe>(Read("config.json")).gpuPolicy,
+                Is.EqualTo(availability.gpuPolicy));
+            Assert.That(availability.gpuSamples, Is.EqualTo(5 - missing));
+            Assert.That(availability.gpuMissingFrames, Is.EqualTo(missing));
+            Assert.That(double.Parse(availability.gpuMissingRate, CultureInfo.InvariantCulture),
+                Is.EqualTo(missing / 5d).Within(1e-12));
+            Assert.That(availability.gpuCoverageComplete, Is.EqualTo(missing == 0));
+            Assert.That(summary.metrics.ftmGpuMs.n, Is.EqualTo(5 - missing));
+            Assert.That(summary.metrics.ftmGpuMs.missing, Is.EqualTo(missing));
+            Assert.That(string.Join("|", summary.failures), Does.Not.Contain("No valid mapped FTM GPU samples"));
+            if (missing == 5) AssertUnavailable(summary.metrics.ftmGpuMs);
+            else Assert.That(double.Parse(summary.metrics.ftmGpuMs.p50, CultureInfo.InvariantCulture), Is.GreaterThan(0));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void PartialCpuOrMainCoverageStillFailsTheRequiredMetricContract(bool main)
+        {
+            var capture = GpuHistory(0, main ? 20 : 0, main ? 0 : 8);
+            Assert.That(BenchmarkExporter.Export(capture), Is.False);
+            var summary = JsonUtility.FromJson<SummaryProbe>(Read("summary.json"));
+            Assert.That(string.Join("|", summary.failures), Does.Contain("Mapped FTM CPU/Main samples are incomplete"));
+        }
+
+        private BenchmarkCapture GpuHistory(int missing, double sampleCpu = 20, double sampleMain = 8)
+        {
+            var capture = Capture();
+            long frequency = capture.Clock.Frequency;
+            capture.Environment.ftmFrequency = (ulong)frequency;
+            int[] markerSequences = { 20, 27, 39, 57, 66, 80 };
+            long cursor = frequency * 10;
+            for (int sequence = 0; sequence < 90; sequence++)
+            {
+                int marker = Array.IndexOf(markerSequences, sequence);
+                int requested = marker < 0 ? 0 : marker % 2 == 0 ? 60 : 100;
+                long width = frequency * (20 + requested) / 1000;
+                long entry = cursor + frequency * 2 / 1000;
+                var frame = SyntheticFrame(sequence, entry, entry + width, 600, 0);
+                frame.Stage = sequence < 84 ? BenchmarkStage.Preparing
+                    : sequence <= 88 ? BenchmarkStage.Sampling : BenchmarkStage.Draining;
+                capture.Frames.TryAdd(frame);
+                bool corrupt = sequence == 86;
+                double gpu = sequence >= 84 && sequence < 84 + missing ? 0 : 3;
+                capture.Ledger.Ingest(new FtmDatum((ulong)cursor,
+                    corrupt ? sampleCpu : 20 + requested, corrupt ? sampleMain : 8 + requested,
+                    0, 4, gpu, sequence + 4, cursor + width + frequency / 10));
+                if (marker >= 0)
+                    capture.Markers.TryAdd(new BenchmarkMarker { FrameSequence = sequence,
+                        StartQpc = cursor + frequency * 5 / 1000,
+                        EndQpc = cursor + frequency * (5 + requested) / 1000, RequestedMs = requested });
+                cursor += width;
+            }
+            capture.Ledger.Ingest(new FtmDatum((ulong)cursor, 20, 8, 0, 4, 3, 94, cursor + frequency / 10));
+            return capture;
+        }
+
         private string Read(string name) => File.ReadAllText(Path.Combine(directory, name));
 
         private static void AssertUnavailable(MetricProbe metric)
@@ -241,8 +308,9 @@ namespace StarEra.Tests
         [Serializable]
         public class AvailabilityProbe
         {
-            public bool windowMapped, overflow;
-            public int sampleFrames;
+            public bool windowMapped, overflow, gpuCoverageComplete;
+            public int sampleFrames, gpuSamples, gpuMissingFrames;
+            public string gpuPolicy, gpuMissingRate;
         }
     }
 }

@@ -8,6 +8,7 @@ namespace StarEra.Client.Benchmark
 {
     public static class BenchmarkExporter
     {
+        private const string GpuPolicy = "AvailabilityOnlyV1";
         private static readonly string[] OutputNames =
         {
             "config.json", "environment.json", "availability.json", "summary.json", "clock-preflight.json",
@@ -50,9 +51,10 @@ namespace StarEra.Client.Benchmark
         [Serializable]
         private sealed class Availability
         {
-            public bool windowMapped, overflow;
+            public bool windowMapped, overflow, gpuCoverageComplete;
             public int sampleFrames, cpuSamples, gpuSamples, missingFrames, ambiguousFrames;
-            public int noSuccessorFrames, duplicates, revisions;
+            public int noSuccessorFrames, duplicates, revisions, gpuMissingFrames;
+            public string gpuPolicy = GpuPolicy, gpuMissingRate = "N/A";
             public string workerCpuReason = "Worker CPU timing is unavailable in this ordinary Player. "
                 + "Recorded phase durations include scheduling or completion work and are not worker CPU time.";
         }
@@ -61,6 +63,7 @@ namespace StarEra.Client.Benchmark
         private sealed class Config
         {
             public string runId, mode, outputPath;
+            public string gpuPolicy = GpuPolicy;
             public bool preflight;
             public uint seed;
             public int layoutVersion = 1, actorCount, players = 32, enemies, elites, networkConnections;
@@ -101,8 +104,13 @@ namespace StarEra.Client.Benchmark
                 var metrics = BuildMetrics(capture, analysis);
                 analysis.Availability.cpuSamples = metrics.ftmCpuMs.n;
                 analysis.Availability.gpuSamples = metrics.ftmGpuMs.n;
-                if (metrics.ftmCpuMs.n == 0) analysis.Failures.Add("No valid mapped FTM CPU samples.");
-                if (metrics.ftmGpuMs.n == 0) analysis.Failures.Add("No valid mapped FTM GPU samples.");
+                int samples = analysis.Availability.sampleFrames;
+                analysis.Availability.gpuMissingFrames = metrics.ftmGpuMs.missing;
+                analysis.Availability.gpuMissingRate = samples > 0
+                    ? Number(metrics.ftmGpuMs.missing / (double)samples) : "N/A";
+                analysis.Availability.gpuCoverageComplete = samples > 0 && metrics.ftmGpuMs.missing == 0;
+                if (samples == 0 || metrics.ftmCpuMs.n != samples || metrics.ftmMainMs.n != samples)
+                    analysis.Failures.Add("Mapped FTM CPU/Main samples are incomplete.");
                 var summary = BuildSummary(capture, analysis, metrics);
                 BenchmarkCsv.Write(capture, analysis.Timings, analysis.Matches, analysis.Proof.verified);
                 WriteJson(directory, "config.json", BuildConfig(capture, summary));

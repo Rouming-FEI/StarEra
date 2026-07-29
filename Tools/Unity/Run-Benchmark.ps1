@@ -80,10 +80,11 @@ if ($taskConfig.runId -cne $RunId -or $taskConfig.mode -cne $Mode -or
 if ($taskProcess.ExitCode -ne 0 -or -not $taskSummary.passed -or $taskSummary.mode -ne $Mode -or
     $taskSummary.actorCount -ne $ActorCount -or $taskSummary.preflight -ne [bool]$Preflight -or
     $taskSummary.frames -le 0 -or -not $taskAvailability.windowMapped -or $taskAvailability.overflow -or
-    $taskAvailability.cpuSamples -le 0 -or $taskAvailability.gpuSamples -le 0) {
+    $taskAvailability.cpuSamples -ne $taskSummary.frames) {
     $taskSummary | ConvertTo-Json -Depth 6 | Write-Output
     throw "Benchmark validation failed; artifacts retained: $taskOutput"
 }
+Assert-BenchmarkAvailability $taskSummary $taskAvailability $taskConfig
 if ($taskEnvironment.backend -ne 'IL2CPP' -or $taskEnvironment.development -or
     $taskEnvironment.width -ne 1920 -or $taskEnvironment.height -ne 1080 -or
     $taskEnvironment.quality -ne 'Balanced' -or $taskEnvironment.graphicsApi -ne 'Direct3D11' -or
@@ -100,6 +101,7 @@ $null = Assert-BenchmarkBuildFingerprint $taskBuild $taskFingerprint
 $taskReceipt = [ordered]@{
     runId=$RunId; exitCode=0; preflight=[bool]$Preflight; mode=$Mode; actorCount=$ActorCount
     buildGuid=$taskEnvironment.buildGuid; fingerprint=$taskFingerprint.fingerprint
+    gpuPolicy=$taskConfig.gpuPolicy
     hashes=$taskFingerprint.hashes; validatedUtc=[DateTime]::UtcNow.ToString('o')
 }
 Write-BenchmarkJsonNew (Join-Path $taskOutput 'runner-validation.json') $taskReceipt

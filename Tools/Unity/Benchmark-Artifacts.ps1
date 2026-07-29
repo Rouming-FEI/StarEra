@@ -15,6 +15,7 @@ function Get-BenchmarkOrder {
 }
 
 function Assert-BenchmarkMatrixDefinition($Document) {
+    if ($Document.gpuPolicy -cne 'AvailabilityOnlyV1') { throw 'Matrix GPU policy is incompatible.' }
     $order = @(Get-BenchmarkOrder)
     $rows = @($Document.runs)
     if ($rows.Count -ne 18) { throw 'Analysis requires exactly 18 independent processes.' }
@@ -132,6 +133,67 @@ function Write-BenchmarkJsonNew([string]$Path, $Value) {
     finally { $stream.Dispose() }
 }
 
+function Assert-BenchmarkAvailability($Summary, $Availability, $Config) {
+    if ($Config.gpuPolicy -cne 'AvailabilityOnlyV1' -or $Availability.gpuPolicy -cne 'AvailabilityOnlyV1') {
+        throw 'GPU availability policy is missing or incompatible.'
+    }
+    $counts = [ordered]@{ frames=$Summary.frames; sampleFrames=$Availability.sampleFrames
+        cpu=$Availability.cpuSamples; gpu=$Availability.gpuSamples; gpuMissing=$Availability.gpuMissingFrames
+        missing=$Availability.missingFrames; ambiguous=$Availability.ambiguousFrames
+        noSuccessor=$Availability.noSuccessorFrames }
+    foreach ($name in @('frameWallMs','ftmCpuMs','ftmMainMs','ftmGpuMs')) {
+        $metric = $Summary.metrics.$name
+        if ($null -eq $metric -or $metric.unit -cne 'ms') { throw "Required metric missing or wrong unit: $name" }
+        $counts[$name + '.n'] = $metric.n
+        $counts[$name + '.missing'] = $metric.missing
+    }
+    foreach ($name in @($counts.Keys)) {
+        $value = 0L
+        if (-not [long]::TryParse([string]$counts[$name], [Globalization.NumberStyles]::None,
+            [Globalization.CultureInfo]::InvariantCulture, [ref]$value) -or $value -gt [int]::MaxValue) {
+            throw "Invalid nonnegative availability count: $name"
+        }
+        $counts[$name] = $value
+    }
+    $frames = $counts.frames
+    if ($frames -le 0 -or $counts.sampleFrames -ne $frames -or $counts.cpu -ne $frames -or
+        $counts.gpu -gt $frames -or $counts.gpuMissing -ne $frames - $counts.gpu -or
+        $counts.missing -ne 0 -or $counts.ambiguous -ne 0 -or $counts.noSuccessor -ne 0 -or
+        $Availability.windowMapped -isnot [bool] -or -not $Availability.windowMapped -or
+        $Availability.overflow -isnot [bool] -or $Availability.overflow) {
+        throw 'Availability window, CPU completeness or GPU counts are inconsistent.'
+    }
+    foreach ($name in @('frameWallMs','ftmCpuMs','ftmMainMs','ftmGpuMs')) {
+        $metric = $Summary.metrics.$name
+        $expected = if ($name -eq 'ftmGpuMs') { $counts.gpu } else { $frames }
+        if ($counts[$name + '.n'] -ne $expected -or $counts[$name + '.missing'] -ne $frames - $expected) {
+            throw "Required metric coverage differs: $name"
+        }
+        foreach ($key in @('p50','p95','p99','max')) {
+            if ($expected -eq 0) {
+                if ($metric.$key -cne 'N/A') { throw 'Unavailable GPU statistics must remain N/A.' }
+            } else {
+                $number = 0d
+                if (-not [double]::TryParse([string]$metric.$key, [Globalization.NumberStyles]::Float,
+                    [Globalization.CultureInfo]::InvariantCulture, [ref]$number) -or
+                    [double]::IsNaN($number) -or [double]::IsInfinity($number) -or $number -le 0) {
+                    throw "Invalid positive timing statistic: $name/$key"
+                }
+            }
+        }
+    }
+    $rate = 0d
+    if ($Availability.gpuMissingRate -isnot [string] -or
+        -not [double]::TryParse($Availability.gpuMissingRate, [Globalization.NumberStyles]::Float,
+            [Globalization.CultureInfo]::InvariantCulture, [ref]$rate) -or
+        [double]::IsNaN($rate) -or [double]::IsInfinity($rate) -or $rate -lt 0 -or $rate -gt 1 -or
+        [Math]::Abs($rate - $counts.gpuMissing / [double]$frames) -gt 1e-12 -or
+        $Availability.gpuCoverageComplete -isnot [bool] -or
+        $Availability.gpuCoverageComplete -ne ($counts.gpu -eq $frames)) {
+        throw 'GPU missing rate or coverage flag differs from the sampled denominator.'
+    }
+}
+
 function Assert-BenchmarkReceipt([string]$Directory, [string]$RunId, [string]$Mode,
     [int]$ActorCount, [bool]$Preflight, $ExpectedBuild) {
     $receipt = Read-BenchmarkJson (Join-Path $Directory 'runner-validation.json')
@@ -154,6 +216,10 @@ function Assert-BenchmarkReceipt([string]$Directory, [string]$RunId, [string]$Mo
         throw "Runner receipt build GUID differs: $RunId"
     }
     $summary = Read-BenchmarkJson (Join-Path $Directory 'summary.json')
+    $availability = Read-BenchmarkJson (Join-Path $Directory 'availability.json')
+    $config = Read-BenchmarkJson (Join-Path $Directory 'config.json')
+    Assert-BenchmarkAvailability $summary $availability $config
+    if ($receipt.gpuPolicy -cne $config.gpuPolicy) { throw 'Runner receipt GPU policy differs.' }
     $environment = Read-BenchmarkJson (Join-Path $Directory 'environment.json')
     $hostInfo = Read-BenchmarkJson (Join-Path $Directory 'host.json')
     if ($summary.passed -isnot [bool] -or -not $summary.passed -or $summary.mode -cne $Mode -or
@@ -163,7 +229,8 @@ function Assert-BenchmarkReceipt([string]$Directory, [string]$RunId, [string]$Mo
         (Get-BenchmarkFingerprintFromHashes $hostInfo.buildHashes) -cne $receipt.fingerprint) {
         throw "Run documents differ from the successful Runner receipt: $RunId"
     }
-    [pscustomobject]@{ Receipt=$receipt; Summary=$summary; Environment=$environment; HostInfo=$hostInfo }
+    [pscustomobject]@{ Receipt=$receipt; Summary=$summary; Environment=$environment; HostInfo=$hostInfo
+        Availability=$availability; Config=$config }
 }
 
 function Assert-BenchmarkPlayerLog([string]$Path) {

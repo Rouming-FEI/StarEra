@@ -48,7 +48,7 @@ namespace StarEra.Dots
         public ulong Tick;
         public NativeStream.Reader Reader;
         public NativeHashSet<HitKey> Hits;
-        public NativeList<HitKey> Expired;
+        public NativeList<HitKey> HitKeys;
         public NativeList<CombatEvent> Events;
 
         public void Execute()
@@ -109,16 +109,16 @@ namespace StarEra.Dots
 
         private void RemoveExpiredHits()
         {
-            Expired.Clear();
+            HitKeys.Clear();
             foreach (var hit in Hits)
             {
                 var source = States[hit.Attacker - 1];
                 var target = States[hit.Target - 1];
                 if (source.Health <= 0 || source.Action == ActionKind.Idle
                     || source.Generation != hit.AttackerGeneration || source.ActionSequence != hit.Sequence
-                    || target.Generation != hit.TargetGeneration) Expired.Add(hit);
+                    || target.Generation != hit.TargetGeneration) HitKeys.Add(hit);
             }
-            for (int index = 0; index < Expired.Length; index++) Hits.Remove(Expired[index]);
+            for (int index = 0; index < HitKeys.Length; index++) Hits.Remove(HitKeys[index]);
         }
     }
 }

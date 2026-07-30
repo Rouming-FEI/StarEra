@@ -16,7 +16,7 @@ namespace StarEra.Dots
         public NativeArray<byte> ExecutionMode;
         public NativeList<CombatEvent> Events;
         public NativeHashSet<HitKey> Hits;
-        public NativeList<HitKey> Expired;
+        public NativeList<HitKey> HitKeys;
         public int Capacity, ActorCount, QueuedCount;
         public ulong FirstTick;
         private EntityQuery actorQuery;
@@ -44,7 +44,7 @@ namespace StarEra.Dots
             ExecutionMode = new NativeArray<byte>(1, Allocator.Persistent);
             Events = new NativeList<CombatEvent>(capacity * 8, Allocator.Persistent);
             Hits = new NativeHashSet<HitKey>(capacity * capacity, Allocator.Persistent);
-            Expired = new NativeList<HitKey>(capacity * capacity, Allocator.Persistent);
+            HitKeys = new NativeList<HitKey>(capacity * capacity, Allocator.Persistent);
         }
 
         protected override void OnUpdate()
@@ -66,7 +66,7 @@ namespace StarEra.Dots
                         handle = new FindHitsJob { States = After, Count = ActorCount, Tick = tick,
                             Writer = candidates.AsWriter() }.Schedule(ActorCount, 32, handle);
                         handle = new ResolveHitsJob { States = After, Results = Results, Count = ActorCount,
-                            Tick = tick, Reader = candidates.AsReader(), Hits = Hits, Expired = Expired, Events = Events }
+                            Tick = tick, Reader = candidates.AsReader(), Hits = Hits, HitKeys = HitKeys, Events = Events }
                             .Schedule(handle);
                         var release = candidates.Dispose(handle);
                         handle = JobHandle.CombineDependencies(handle, release);
@@ -93,7 +93,7 @@ namespace StarEra.Dots
             if (ExecutionMode.IsCreated) ExecutionMode.Dispose();
             if (Events.IsCreated) Events.Dispose();
             if (Hits.IsCreated) Hits.Dispose();
-            if (Expired.IsCreated) Expired.Dispose();
+            if (HitKeys.IsCreated) HitKeys.Dispose();
         }
     }
 }

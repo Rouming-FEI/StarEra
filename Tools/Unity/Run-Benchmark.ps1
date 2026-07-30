@@ -8,6 +8,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Benchmark-Artifacts.ps1')
+. (Join-Path $PSScriptRoot 'Benchmark-Focus.ps1')
 $taskProject = (Resolve-Path -LiteralPath $ProjectPath).Path
 $taskBuild = Join-Path $taskProject 'Builds/WindowsRelease'
 $taskPlayer = Join-Path $taskBuild 'StarEra.exe'
@@ -51,11 +52,24 @@ $taskQuoted = @($taskArgs | ForEach-Object {
 $taskStartedUtc = [DateTime]::UtcNow
 $taskProcess = Start-Process -FilePath $taskPlayer -ArgumentList $taskQuoted -WindowStyle Normal -PassThru
 Write-Output "Benchmark PID: $($taskProcess.Id); output: $taskOutput"
+try {
+    $taskFocus = Initialize-BenchmarkFocus $taskProcess
+    Write-Output "Player startup window request: PID=$($taskFocus.processId); restorePosted=$($taskFocus.restorePosted)"
+}
+catch {
+    $taskProcess.Refresh()
+    if (-not $taskProcess.HasExited) { Stop-Process -Id $taskProcess.Id; $taskProcess.WaitForExit() }
+    Write-BenchmarkJsonNew (Join-Path $taskOutput 'focus-acquisition.json') ([ordered]@{
+        acquired=$false; processId=$taskProcess.Id; failure=$_.Exception.Message
+    })
+    throw
+}
 if (-not $taskProcess.WaitForExit($TimeoutSeconds * 1000)) {
     Stop-Process -Id $taskProcess.Id
     throw "Benchmark timed out; partial artifacts retained: $taskOutput"
 }
 Write-Output "Player exit code: $($taskProcess.ExitCode)"
+Write-BenchmarkJsonNew (Join-Path $taskOutput 'focus-acquisition.json') $taskFocus
 $null = Assert-BenchmarkBuildFingerprint $taskBuild $taskFingerprint
 if ($taskProcess.ExitCode -ne 0) { throw "Benchmark process failed; evidence retained: $taskOutput" }
 foreach ($taskName in @('config.json', 'environment.json', 'frames.csv', 'phases.csv', 'ticks.csv',

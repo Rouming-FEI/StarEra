@@ -1,6 +1,6 @@
 # 压力采样入口验证记录
 
-实际验证日期：2026-10-20 至 2026-10-22。Git 模拟开发日期不代表实际运行日期。
+实际运行日期：2026-10-20 至 2026-10-23；本轮离线复核日期：2026-10-24。Git 模拟开发日期不代表实际运行日期。
 
 本记录覆盖 M2 的 200/500 实体采样入口，尚不构成 M2 验收或网络容量结论。
 实现计划见 [三模式压力采样](../superpowers/plans/2026-10-20-pressure-benchmark-plan.md)。
@@ -69,7 +69,7 @@ Analyzer negative fixture: PASS (rejects reported P95=41ms when raw P95=40ms)
 ```
 
 分析器从逐帧 QPC 重新计算墙钟分位数，再输出每轮结果及三次范围；不只给池化均值。
-单轮门禁已在真实 Player 拒绝 GPU 缺失轮次；成功收据路径及矩阵仍待实际运行验证。
+旧严格协议曾在真实Player拒绝GPU缺失轮次；后续AvailabilityOnlyV1的成功收据及完整矩阵结果见本文后节。
 
 审查修复后的脚本合成回归由主代理重跑，24 项通过，包含完整构建/来源指纹、成功收据、重复轮次、GUID、原生 Assertion、图像及慢轮保留。
 
@@ -112,7 +112,7 @@ No valid Unity Editor license found. Please activate your license.
 - Builds/BenchmarkRuns/DotsJobs-500-preflight-20261021-225306-3514
 
 Unity官方说明四帧延迟不保证GPU资源可用或返回结果正确；见 [6000.3 FTM 数据可用性](https://docs.unity3d.com/6000.3/Documentation/Manual/frame-timing-manager.html)。
-用户于2026-10-22确认规则A：CPU/Main及源帧完整性继续硬校验，GPU有效数、缺失数与比例分开报告；不补0，全部缺失时分位数N/A，有缺失时不计算GPU改善百分比。实施协议标记AvailabilityOnlyV1，重建后重新执行六组预检，旧失败产物不补发成功收据。18轮尚未启动。
+用户于2026-10-22确认规则A：CPU/Main及源帧完整性继续硬校验，GPU有效数、缺失数与比例分开报告；不补0，全部缺失时分位数N/A，有缺失时不计算GPU改善百分比。实施协议标记AvailabilityOnlyV1，重建后重新执行六组预检，旧失败产物不补发成功收据；后续18轮结果见完整正式矩阵一节。
 
 ## 独立 Development Profiler 诊断
 
@@ -188,11 +188,69 @@ Exporter RED: 14 total / 9 passed / 5 failed -> 合并GREEN 42/42
 第1轮RM200通过；第2轮RJ200退出2后队列自动停止，后续16轮未运行，不拼接成完整18轮或三次比较。
 RJ200的18473帧CPU/Main及源帧完整，3599tick，六个时钟探针通过；GPU16869有效、1604缺失，缺失率8.68%。
 唯一失败原因是采样失焦：10165帧、累计32.7191203秒；配置变化帧为0。失败轮和首轮成功产物全部保留，不删除失焦帧或改写passed。
-后续需要约25分钟让Player持续保持前台，使用新matrixId重新执行完整18轮。当前等待用户提供该运行时段，不继续启动新矩阵。
+2026-10-23使用新matrixId重跑，结果见下节；首次矩阵保留，不与新轮次拼接。
+
+## 启动窗口恢复与第二次中止
+
+matrix-a-20261023-184610-7409在首轮RM200停止：20605个Sampling帧全部失焦，累计60.0022049秒，配置变化帧为0；不删除失败帧或补发收据。
+定位到Windows启动后窗口未恢复。新增Benchmark-Focus.ps1，在自有Player窗口就绪后仅于启动阶段请求恢复和前台切换；系统可拒绝前台请求，返回值与外部前台PID均不能证明Unity已聚焦。
+原有逐帧Application.isFocused和配置门禁继续决定结果，采样期间不反复抢焦点；focus-acquisition.json在Player退出后写入，避免污染启动输出目录检查。
+修复提交07efe11；独立60秒验证ReferenceMain-200-sample-20261023-190212-8182退出0，20625/20625帧聚焦且配置有效、3599tick、工作量可比。该轮不计入正式18轮。
+
+## 完整正式矩阵
+
+2026-10-23完成matrix-a-20261023-190521-7480，固定顺序18/18通过，每种模式/实体数各3个独立进程。
+仍使用2026-10-22的普通Release构建，buildGuid=1b5a0345747e4c9a9a8c08f4f20e6967，runtime指纹为2d692d3b472d998e4bbc5007ffb3a472ecf32267e72ee607ba22e2bc2d56b2f8。
+build-source.json保留原源码SHA 8bea5c1e54d7f53c92a9362c9a1faf5d9649018e；历史重排的旧新映射见本地备份，不把运行证据改成在新SHA重测。
+
+保留的本地产物位于Builds/BenchmarkRuns，均未纳入Git：
+
+- matrix-a-20261023-190521-7480.json：固定顺序、时间、退出码及构建指纹。
+- 同名前缀.per-run.csv：每轮P50/P95/P99/max、N、缺失、tick与原始目录。
+- 同名前缀.ranges.csv：每组3轮的分位数范围，未池化平均。
+- 各run目录：frames/phases/ticks/FTM CSV、时钟探针、准备图、运行环境、成功收据与日志。
+
+18轮共337642个Sampling帧；CPU/Main及唯一源帧完整，108个Preparing时钟探针通过。
+各轮均从tick600到4199，执行3599tick，无clamped帧，债务守恒且workloadComparable=true。
+负载独立复核6999项检查零差异：337642帧均聚焦且配置有效，views/eligible/frustum/fullViewport均等于总实体数，360行逐轮统计和120行范围吻合。同实体数的9轮Sampling事件总量相同：200实体每轮命中/死亡/复活/动作2267/662/689/4096，500实体为4780/1467/1571/5767；总量一致不替代逐事件内容的正确性测试。
+独立Python复核72组wall/CPU/Main/GPU指标的计数和288个分位值，最大差8.89e-16ms；另从原始phases逐帧重算13个指标、936个分位值，均与summary一致。
+
+下表均为各轮P95的最小–最大值，单位ms；GPU列为各轮缺失比例范围。
+managedWork仅为Update与LateUpdate两段实测墙钟之和，含可见性/FTM采样成本，既不是全引擎主线程时间，也不是worker CPU。
+
+| 实体 | 模式 | 帧间隔P95 | FTM Main P95 | managedWork P95 | GPU缺失率 |
+|---:|---|---:|---:|---:|---:|
+| 200 | ReferenceMain | 4.5654–4.7389 | 4.5516–4.7180 | 0.4529–0.4664 | 5.13%–5.99% |
+| 200 | ReferenceJobs | 4.6701–4.7250 | 4.6492–4.7082 | 0.4997–0.5031 | 4.65%–5.62% |
+| 200 | DotsJobs | 4.5956–4.7507 | 4.5863–4.7341 | 0.5347–0.5541 | 4.30%–4.61% |
+| 500 | ReferenceMain | 5.4014–5.6229 | 5.3536–5.5743 | 1.3069–1.3310 | 29.84%–34.42% |
+| 500 | ReferenceJobs | 5.4318–5.5599 | 5.3763–5.4763 | 1.3712–1.4115 | 27.72%–30.57% |
+| 500 | DotsJobs | 5.3657–5.5556 | 5.3269–5.4732 | 1.4026–1.4128 | 26.27%–29.44% |
+
+当前DOTS的managedWork P95高于ReferenceMain，两档总帧间隔和FTM Main范围重叠；这轮基线没有证明主线程负载显著降低。
+所有GPU比较均comparisonEligible=false，仅保留有效子集统计，不计算GPU收益。普通Release的workerCpuMs全部N/A；不得把Complete范围当作worker CPU或纯等待。
+
+从每帧managedWork中减去同帧互不重叠的visibilityTicks与ftmTicks，再重新求nearest-rank，诊断范围如下；没有做P95之间的相减，也不以此替换正式总成本。
+
+| 实体 | 模式 | 排除上述探针后的P95（ms） |
+|---:|---|---:|
+| 200 | ReferenceMain | 0.1921–0.2009 |
+| 200 | ReferenceJobs | 0.2249–0.2274 |
+| 200 | DotsJobs | 0.2655–0.2796 |
+| 500 | ReferenceMain | 0.6853–0.6917 |
+| 500 | ReferenceJobs | 0.7161–0.7491 |
+| 500 | DotsJobs | 0.7734–0.7807 |
+
+排除已测探针后差距仍存在。下一步须沿模拟→复制→姿态依赖定位调度粒度及Complete内工作，不能仅根据QueueTick更短宣称模拟更快。
+DJ500的simulationSchedule P95为0.0181–0.0189ms，poseComplete为0.5196–0.5371ms；后者等待整条上游依赖，尚不能归因于姿态Job本身。
+
+本轮的200/500始终指总实体和视图；Sampling存活范围为62–131/150–351，其余死亡视图仍保留。视锥与完整AABB入屏不证明未被遮挡像素数。
+设备为i7-13650HX、RTX4060 Laptop、约16GB，Windows1080p/Balanced/D3D11，交流供电、系统平衡电源计划。相同进程内经Preparing/Warming预热；未清空磁盘缓存或采集温度/频率，不作冷缓存或固定频率结论。
+灰盒没有正式角色动画/美术负载，32个玩家实体均为模拟命令，真实网络连接仍为0。当前结果不证明32连接容量、最终场景60FPS或全项目验收。
 
 ## 待验证
 
-- 新矩阵18个独立进程的完整采样、原始产物复核及三次范围；首次矩阵的失焦失败保持原状。
+- DOTS额外主线程成本的可复现实验、优化后新构建的完整比较；当前完整矩阵仅完成基线，不通过性能目标验收。
 - Development 稳定长窗口与退出内存汇总核查；普通 Player 不可用的 worker CPU 指标明确记 N/A。
 
 未采集上述证据前，不宣称主线程负载降低、60 FPS 达标、200+ 实体性能达标或完成 M2。

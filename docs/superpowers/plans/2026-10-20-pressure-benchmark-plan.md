@@ -8,7 +8,7 @@
 
 **Tech Stack:** Unity6000.3.10f1/HDRP17.3.0、Entities1.4.4、Burst1.8.28、Collections2.6.4；Windows x64 IL2CPP。沿用已批准的M2设计，不接网络，不产生32连接容量结论。
 
-**2026-10-22 检查点：** 用户确认AvailabilityOnlyV1后，CPU/GPU门禁分离、统计及脚本校验已落地，定向EditMode42/42与完整PlayMode32/32通过。新Release构建0 errors/warnings，六组短预检及准备图全部通过。正式矩阵按固定顺序启动，第1轮RM200通过，第2轮RJ200因32.72秒采样失焦失败并自动停止；全部产物保留。等待可持续保持Player前台约25分钟的运行时段后，用新matrixId重跑完整18轮。详见 [验证记录](../../development/pressure-benchmark-verification.md)。
+**2026-10-24 检查点：** AvailabilityOnlyV1的定向EditMode42/42、完整PlayMode32/32及六组Release短预检已通过。修复启动窗口恢复后，2026-10-23正式矩阵matrix-a-20261023-190521-7480固定18轮全部通过；337642个Sampling帧的CPU/Main及源帧完整，各轮3599tick且工作量可比。逐轮统计、三次范围和独立原始CSV复核均已完成，旧失焦失败保持原状。DOTS的managedWork P95仍高于ReferenceMain，总帧/Main范围重叠，性能目标尚未达成；继续定位依赖链与调度成本。详见 [验证记录](../../development/pressure-benchmark-verification.md)。
 
 **独立诊断进展：** DJ500 Development短轮raw可实际载入，首次载入2000帧811–2810、重读1184帧1627–2810，逐次以实际范围为准。观察到Burst模拟/姿态Jobs及有效GC/内存计数器；首次导出保留的678帧Sampling中GC记录为0 bytes。部分早期历史未载入，退出内存汇总待核查，不等于完整诊断或M2验收。
 
@@ -75,14 +75,14 @@ double ftmStartQpc = rawFrameStart * ((double)qpcFrequency / ftmFrequency);
 bool contains = ftmStartQpc <= earlyEntry && earlyEntry < nextFtmStartQpc;
 ```
 
-- [ ] 按原始frameStartTimestamp去重，GPU晚到可更新原行，重复/补全/无效分别计数。原生区间内0或多条managed entry不猜选；采样首帧须有前驱、末帧须Drain取得后继，否则窗口不通过。
+- [x] 按原始frameStartTimestamp去重，GPU晚到可更新原行，重复/补全/无效分别计数。原生区间内0或多条managed entry不猜选；采样首帧须有前驱、末帧须Drain取得后继，否则窗口不通过。
 
 ## 任务3：世界与可见性
 
-- [ ] BenchmarkBattle使用现有CombatWorld/DotsCombatWorld、ActorView与ActorPoseBatch；三模式仅切换模拟/姿态后端，全部独立根同scene，沿用ActorViewVisibility清理协议。
-- [ ] 每tick分开记录命令、同步Step或Queue；每帧分别记录模拟调度、copy准备、pose调度、pose完成、CompleteAndPublish、事件/反馈、可见性。普通Player无法得到的worker CPU记N/A，不能把CompleteAndPublish叫纯等待。
-- [ ] Update安排依赖，LateUpdate统一等待并处理反馈；零tick帧也插值。所有Native/copy/pose销毁路径保留已验证协议。
-- [ ] 缓存Body Renderer，用固定Plane[6]与bounds角点计算layer/active/enabled/forceRenderingOff、frustum与fullViewport；指定固定压力相机，不用Renderer.isVisible。先用PlayMode几何案例验证。
+- [x] BenchmarkBattle使用现有CombatWorld/DotsCombatWorld、ActorView与ActorPoseBatch；三模式仅切换模拟/姿态后端，全部独立根同scene，沿用ActorViewVisibility清理协议。
+- [x] 每tick分开记录命令、同步Step或Queue；每帧分别记录模拟调度、copy准备、pose调度、pose完成、CompleteAndPublish、事件/反馈、可见性。普通Player无法得到的worker CPU记N/A，不能把CompleteAndPublish叫纯等待。
+- [x] Update安排依赖，LateUpdate统一等待并处理反馈；零tick帧也插值。所有Native/copy/pose销毁路径保留已验证协议。
+- [x] 缓存Body Renderer，用固定Plane[6]与bounds角点计算layer/active/enabled/forceRenderingOff、frustum与fullViewport；指定固定压力相机，不用Renderer.isVisible。EditMode几何案例及实际Player入屏检查已验证。
 - [x] Bootstrap关闭普通控制器/HUD/Orbit，接管已加载场地/相机和三个prefab引用。普通控制器不得Start生成额外视图；Benchmark实体/视图须严格等于200或500。
 - [x] Session固定启动配置、缓存计数器，Preparing预热并记录准备图；暖机tick600后启用60s窗口。停止主采样后继续相同渲染/工作查询路径Drain，至少8个渲染帧且有采样末帧后继，CPU/source不齐5秒超时保留失败原因。
 
@@ -97,7 +97,7 @@ bool contains = ftmStartQpc <= earlyEntry && earlyEntry < nextFtmStartQpc;
 ## 任务5：正式18轮与诊断
 
 - [x] 单轮脚本使用可见Player、1920×1080/D3D11、独立runId目录；检查Release/IL2CPP、模式、计时有效性、真实数量、退出码及日志。产物已存在时拒绝覆盖，失败产物保留；实际成功与失焦失败路径均已运行。
-- [ ] 启动前固化下列顺序，每项独立进程，所有组合各3次；预检不得计入这18项：
+- [x] 启动前固化下列顺序，每项独立进程，所有组合各3次；预检不得计入这18项：
 
 ```text
 1: RM200 RJ200 DJ200 RM500 RJ500 DJ500
@@ -105,10 +105,20 @@ bool contains = ftmStartQpc <= earlyEntry && earlyEntry < nextFtmStartQpc;
 3: DJ200 RM200 RJ200 DJ500 RM500 RJ500
 ```
 
-- [ ] 每轮Preparing后至少10s暖机与60s采样；记录电源、CPU/GPU/内存、渲染配置、依赖与构建hash。失焦、分辨率/配置改变、异常/泄漏、缺视图、未完整入屏、数组溢出或FTM窗口失效均标失败；不删帧或重排结果。
-- [ ] 分析每轮P50/P95/P99/max/N/缺失，再列三次范围，不只池化均值。保留模式间tick/工作量差异，不使用较少模拟工作宣称提升。
+- [x] 每轮Preparing后至少10s暖机与60s采样；记录电源、CPU/GPU/内存、渲染配置、依赖与构建hash。失焦、分辨率/配置改变、异常/泄漏、缺视图、未完整入屏、数组溢出或FTM窗口失效均标失败；不删帧或重排结果。
+- [x] 分析每轮P50/P95/P99/max/N/缺失，再列三次范围，不只池化均值。保留模式间tick/工作量差异，不使用较少模拟工作宣称提升。
 - [ ] 单独Development IL2CPP诊断轮检查GC分配/内存与worker/等待Timeline；缺计数器写N/A。正式Release指标不与诊断数据混合。
 - [ ] docs/development/pressure-benchmark-verification.md记录实际预检/18轮/诊断结果、失败与限制；完成规格/质量复核、meta/Git/回溯检查后提交。未经这些证据，不结束M2。
+- [ ] 根据已完成基线定位额外开销；一次只改变一个调度/批次参数，同负载重测。优化后重新构建、运行六组预检及正式矩阵，保留失败或无改善结果；不得通过减少tick/实体/反馈/探针工作量宣称收益。
+
+### 首个优化实验：命中过期清理
+
+2026-10-24源码与既有Development Timeline交叉定位：当前Hits枚举按capacity²哈希桶全扫描，500实体对应524288桶；ResolveHits串行落在模拟→copy→pose依赖上。尚未证明它解释Release差值，先隔离这一因素。
+
+- [ ] 仅调整CombatHitJobs.cs与CombatSimulationSystem.cs的命中键缓冲；全部调用点仅在两文件，先统一为HitKeys命名并验证，避免混入调度/TAA/AI改动。
+- [ ] 先在DotsCombatTests.cs覆盖活动key与set成员一致、重复命中、中间/连续过期、动作及双方generation切换、批量tick；确认旧清理逻辑不能维持活动索引。
+- [ ] 复用现有预分配列表记录活动key，成功新增命中时追加一次；倒序检查同一过期谓词，删除set成员并RemoveAtSwapBack。保持capacity²上限与稳定伤害/事件顺序，不通过缩容引入战斗期扩容。
+- [ ] 定向缓存测试、完整EditMode/PlayMode及200/500长回放通过后，才运行新IL2CPP构建与上述预检/矩阵；比较原始分位数和工作量，不预报改善幅度。
 
 ```powershell
 rtk proxy pwsh -NoProfile -File Tools/Unity/Build-Windows.ps1 -Configuration Release

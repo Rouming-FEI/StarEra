@@ -8,7 +8,7 @@
 
 **Tech Stack:** Unity6000.3.10f1/HDRP17.3.0、Entities1.4.4、Burst1.8.28、Collections2.6.4；Windows x64 IL2CPP。沿用已批准的M2设计，不接网络，不产生32连接容量结论。
 
-**2026-10-22 检查点：** 采样代码和脚本已落地，最近一次全量 EditMode373/373；随后完整 PlayMode32/32、Timing75+Drain29共104/104定向回归通过。此前许可证阻碍已随用户重新登录恢复。普通Release与独立Development IL2CPP构建均成功；真实RM200/DJ500短预检的CPU源帧完整，但GPU分别缺84/984、252/776帧，严格门禁仍失败。等待GPU缺失规则确认，18轮尚未启动。详见 [验证记录](../../development/pressure-benchmark-verification.md)。
+**2026-10-22 检查点：** 用户确认AvailabilityOnlyV1后，CPU/GPU门禁分离、统计及脚本校验已落地，定向EditMode42/42与完整PlayMode32/32通过。新Release构建0 errors/warnings，六组短预检及准备图全部通过。正式矩阵按固定顺序启动，第1轮RM200通过，第2轮RJ200因32.72秒采样失焦失败并自动停止；全部产物保留。等待可持续保持Player前台约25分钟的运行时段后，用新matrixId重跑完整18轮。详见 [验证记录](../../development/pressure-benchmark-verification.md)。
 
 **独立诊断进展：** DJ500 Development短轮raw可实际载入，首次载入2000帧811–2810、重读1184帧1627–2810，逐次以实际范围为准。观察到Burst模拟/姿态Jobs及有效GC/内存计数器；首次导出保留的678帧Sampling中GC记录为0 bytes。部分早期历史未载入，退出内存汇总待核查，不等于完整诊断或M2验收。
 
@@ -83,20 +83,20 @@ bool contains = ftmStartQpc <= earlyEntry && earlyEntry < nextFtmStartQpc;
 - [ ] 每tick分开记录命令、同步Step或Queue；每帧分别记录模拟调度、copy准备、pose调度、pose完成、CompleteAndPublish、事件/反馈、可见性。普通Player无法得到的worker CPU记N/A，不能把CompleteAndPublish叫纯等待。
 - [ ] Update安排依赖，LateUpdate统一等待并处理反馈；零tick帧也插值。所有Native/copy/pose销毁路径保留已验证协议。
 - [ ] 缓存Body Renderer，用固定Plane[6]与bounds角点计算layer/active/enabled/forceRenderingOff、frustum与fullViewport；指定固定压力相机，不用Renderer.isVisible。先用PlayMode几何案例验证。
-- [ ] Bootstrap关闭普通控制器/HUD/Orbit，接管已加载场地/相机和三个prefab引用。普通控制器不得Start生成额外视图；Benchmark实体/视图须严格等于200或500。
-- [ ] Session固定启动配置、缓存计数器，Preparing预热并记录准备图；暖机tick600后启用60s窗口。停止主采样后继续相同渲染/工作查询路径Drain，至少4个渲染帧且有采样末帧后继，5秒超时保留失败原因。
+- [x] Bootstrap关闭普通控制器/HUD/Orbit，接管已加载场地/相机和三个prefab引用。普通控制器不得Start生成额外视图；Benchmark实体/视图须严格等于200或500。
+- [x] Session固定启动配置、缓存计数器，Preparing预热并记录准备图；暖机tick600后启用60s窗口。停止主采样后继续相同渲染/工作查询路径Drain，至少8个渲染帧且有采样末帧后继，CPU/source不齐5秒超时保留失败原因。
 
 ## 任务4：导出与普通Player预检
 
-- [ ] Exporter在采样/Drain之后输出config/environment、frames.csv、phases.csv、ftm.csv、availability.json、summary.json。保存所有尖峰、实际窗口边界、首尾tick、可见数范围、缺失与重复；N=0为N/A。
+- [x] Exporter在采样/Drain之后输出config/environment、frames.csv、phases.csv、ftm.csv、availability.json、summary.json。保存所有尖峰、实际窗口边界、首尾tick、可见数范围、缺失与重复；N=0为N/A。
 - [x] WindowsBuild增加BuildRelease入口，输出Builds/WindowsRelease；开启enableFrameTimingStats并记录development/FTM/配置。原Development路径和Smoke入口保留。
-- [ ] 独立短Player运行三模式与200/500，确认Burst AOT、真实实体/视图/入屏、无采样期IO/扩容、计时非零。数据不合格立即修复，不进入18轮。
-- [ ] preflight中加入少量已知、不规则主线程60/100ms停顿（只在Preparing），用CPU FrameTiming与区间归属确认源帧身份和时钟比例/原点；频率相同不算证明。所有采样managed帧唯一映射且首尾完整后才能通过FTM窗口。
+- [x] 独立短Player运行三模式与200/500，确认Burst AOT、真实实体/视图/入屏、无采样期IO/扩容、计时非零。六组新协议预检均通过，GPU缺失单独报告。
+- [x] preflight中加入少量已知、不规则主线程60/100ms停顿（只在Preparing），用CPU FrameTiming与区间归属确认源帧身份和时钟比例/原点；频率相同不算证明。六组采样managed帧唯一映射且首尾完整，时钟探针均通过。
 - [x] 独立Player正确性模式对新负载逐tick验证两世界，测试数据不混入正式采样；任何状态/事件差异直接失败。RM200与DJ500各4200tick实际通过。
 
 ## 任务5：正式18轮与诊断
 
-- [ ] 单轮脚本使用可见Player、1920×1080/D3D11、独立runId目录；检查Release/IL2CPP、模式、计时有效性、真实数量、退出码及日志。产物已存在时拒绝覆盖，失败产物保留。
+- [x] 单轮脚本使用可见Player、1920×1080/D3D11、独立runId目录；检查Release/IL2CPP、模式、计时有效性、真实数量、退出码及日志。产物已存在时拒绝覆盖，失败产物保留；实际成功与失焦失败路径均已运行。
 - [ ] 启动前固化下列顺序，每项独立进程，所有组合各3次；预检不得计入这18项：
 
 ```text

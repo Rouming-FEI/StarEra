@@ -64,6 +64,11 @@ function Assert-BenchmarkRawFtm([object[]]$Frames, [object[]]$Timings, $Summary,
     # BenchmarkCsv.cs: frames.ftmIndex addresses ftm.csv.index, not observation receipt order.
     $byIndex = [Collections.Generic.Dictionary[int,object]]::new()
     foreach ($timing in $Timings) {
+        foreach ($column in @('index','cpuMs','mainMs','gpuMs')) {
+            if ($timing.PSObject.Properties.Name -cnotcontains $column) {
+                throw "Raw FTM column missing: $column"
+            }
+        }
         $index = Get-BenchmarkFtmIndex $timing.index
         if ($byIndex.ContainsKey($index)) { throw 'Duplicate raw FTM index.' }
         $byIndex.Add($index, $timing)

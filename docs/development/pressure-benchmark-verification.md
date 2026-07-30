@@ -93,7 +93,7 @@ No valid Unity Editor license found. Please activate your license.
 ## 普通 IL2CPP 构建与真实短预检
 
 两次普通 Release 构建均成功，errors=0、warnings=0，使用 Release/OptimizeSpeed、Frame Timing Stats。
-当前 buildGuid=e48a2cdecc594e16a064ccbcbcdd2a35；构建摘要和源码/产物指纹保留于 Builds/WindowsRelease。
+当时 buildGuid=e48a2cdecc594e16a064ccbcbcdd2a35；构建摘要和源码/产物指纹保留于对应日志及原始轮次。
 首次 Player 因入口把本次 player.log 误认为旧产物而退出2；新增回归捕捉后修复，完整 PlayMode32/32再次通过，再重建出当前版本。
 
 实际设备确认：i7-13650HX、RTX4060 Laptop GPU、16068MB RAM、1920×1080、Balanced、D3D11、VSync0、targetFrameRate=-1，非Development IL2CPP。
@@ -151,11 +151,48 @@ GC Allocated In Frame: available=2000; missing=0; positive=3; recordedZero=1997
 退出日志另有Unity ##utp MemoryLeaks全引擎分类汇总，尚未定位归属；不作无泄漏结论。
 这些证据只证明当前短诊断可读及部分指标可用，Development完整诊断验收仍未完成。
 
+## AvailabilityOnlyV1 实施与新预检
+
+2026-10-22按用户选定的A规则实施。Drain仍至少8个渲染帧，CPU/Main及源帧完整后可以导出；GPU不单独延长等待，不齐的CPU/source仍受5秒失败上限约束。
+config、availability、成功收据和矩阵均标记AvailabilityOnlyV1；旧协议不被复用。
+GPU有效数、缺失数、比例与完整性布尔值互相核对，零有效样本只允许N/A；CPU/Main及帧时间必须完整。
+分析器按frames.ftmIndex连接ftm.csv，重算CPU/Main/GPU的有效数与分位数，GPU有缺失时comparisonEligible=false，不计算改善百分比。
+
+```text
+Drain RED: 28 total / 24 passed / 4 failed -> GREEN 28/28
+Exporter RED: 14 total / 9 passed / 5 failed -> 合并GREEN 42/42
+完整PlayMode: 32/32
+脚本合成回归: 全部通过，含21项可用性正反用例及raw FTM/旧协议/慢轮检查
+缺失gpuMs整列 RED -> 格式校验GREEN；合法0/NaN/Infinity仍保留为缺失
+```
+
+普通Release IL2CPP重新构建成功，0 errors / 0 warnings，耗时6分31秒。
+当前buildGuid=1b5a0345747e4c9a9a8c08f4f20e6967；构建日志为Logs/windows-build-20261022-162225-0734.log，完整指纹及源码记录在Builds/WindowsRelease/build-source.json。
+六组独立短预检均退出0并生成成功收据；均实际完成4200tick双世界对照、六个时钟探针、精确tick120起点和179个采样tick。
+所有准备图已逐一查看，200/500实体布局完整入屏；Jobs模式均有实际所需的Burst执行标志。网络连接数仍为0。
+
+| 新预检 | CPU完整样本 | GPU有效/缺失 | GPU缺失率 | 结果 |
+|---|---:|---:|---:|---|
+| ReferenceMain/200 | 956/956 | 879/77 | 8.05% | 通过 |
+| ReferenceMain/500 | 828/828 | 594/234 | 28.26% | 通过 |
+| ReferenceJobs/200 | 965/965 | 920/45 | 4.66% | 通过 |
+| ReferenceJobs/500 | 826/826 | 541/285 | 34.50% | 通过 |
+| DotsJobs/200 | 987/987 | 937/50 | 5.07% | 通过 |
+| DotsJobs/500 | 826/826 | 574/252 | 30.51% | 通过 |
+
+这些短轮不是正式60秒比较，不根据表中GPU子集计算收益。原严格协议失败产物保持原状，未补发收据。
+
+## 首次正式矩阵的中止记录
+
+矩阵Builds/BenchmarkRuns/matrix-a-20261022-163844-6398.json按原定18轮顺序启动。
+第1轮RM200通过；第2轮RJ200退出2后队列自动停止，后续16轮未运行，不拼接成完整18轮或三次比较。
+RJ200的18473帧CPU/Main及源帧完整，3599tick，六个时钟探针通过；GPU16869有效、1604缺失，缺失率8.68%。
+唯一失败原因是采样失焦：10165帧、累计32.7191203秒；配置变化帧为0。失败轮和首轮成功产物全部保留，不删除失焦帧或改写passed。
+后续需要约25分钟让Player持续保持前台，使用新matrixId重新执行完整18轮。当前等待用户提供该运行时段，不继续启动新矩阵。
+
 ## 待验证
 
-- 剩余组合及最终门禁下六种组合的成功短预检；现有两轮失败产物保持原状。
-- 最终构建的 FTM/QPC 时钟与源帧证明、完整边界、真实实体/视图和 Burst AOT。
-- 18 个独立进程的正式采样及原始产物复核。
+- 新矩阵18个独立进程的完整采样、原始产物复核及三次范围；首次矩阵的失焦失败保持原状。
 - Development 稳定长窗口与退出内存汇总核查；普通 Player 不可用的 worker CPU 指标明确记 N/A。
 
 未采集上述证据前，不宣称主线程负载降低、60 FPS 达标、200+ 实体性能达标或完成 M2。

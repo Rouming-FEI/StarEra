@@ -37,7 +37,7 @@ for ($taskIndex = 0; $taskIndex -lt $taskOrder.Count; $taskIndex++) {
         status = 'Pending'; startedUtc = $null; finishedUtc = $null; exitCode = $null; failure = $null
     }
 }
-$taskDocument = [ordered]@{ matrixId=$MatrixId; preflights=$taskProofs; runs=$taskRows
+$taskDocument = [ordered]@{ matrixId=$MatrixId; gpuPolicy='AvailabilityOnlyV1'; preflights=$taskProofs; runs=$taskRows
     fingerprint=$taskExpected.fingerprint; hashes=$taskExpected.hashes; buildGuid=$taskExpected.buildGuid }
 Write-BenchmarkJsonNew $taskManifest $taskDocument
 foreach ($taskRow in $taskRows) {

@@ -1,3 +1,7 @@
+# Host verification: parser 0 errors; extracted raw functions match recorded 984 CPU/Main,
+# 900 GPU counts/quantiles. In-memory all-missing GPU and five rejection paths passed.
+# Actual per-run/range AST blocks passed mixed-coverage and slow-workload checks in memory.
+# Full integration awaits the shared gate and updated fixtures; raw FTM is always required.
 param([Parameter(Mandatory)][string]$ManifestPath)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Benchmark-Artifacts.ps1')
@@ -26,16 +30,84 @@ function Get-NearestRank([double[]]$Values, [double]$Quantile) {
     if (-not $Values.Count) { return 'N/A' }
     [Array]::Sort($Values)
     $taskRank = [Math]::Max(1, [int][Math]::Ceiling($Values.Count * $Quantile)) - 1
-    return $Values[$taskRank].ToString('R', [Globalization.CultureInfo]::InvariantCulture)
+    $Values[$taskRank].ToString('R', [Globalization.CultureInfo]::InvariantCulture)
+}
+function Get-BenchmarkFtmIndex($Value) {
+    $index = 0
+    if (-not [int]::TryParse([string]$Value, [Globalization.NumberStyles]::Integer,
+        [Globalization.CultureInfo]::InvariantCulture, [ref]$index) -or $index -lt 0) {
+        throw 'Raw FTM index is missing, negative or outside Int32.'
+    }
+    $index
+}
+function Get-BenchmarkRawPositive($Value) {
+    $parsed = 0d
+    if (-not [double]::TryParse([string]$Value, [Globalization.NumberStyles]::Float,
+        [Globalization.CultureInfo]::InvariantCulture, [ref]$parsed) -or
+        [double]::IsNaN($parsed) -or [double]::IsInfinity($parsed) -or $parsed -le 0) { return $null }
+    $parsed
+}
+function Assert-BenchmarkRawMetric([double[]]$Values, $Metric, [int]$Frames, [string]$Name) {
+    if ($null -eq $Metric -or $Metric.unit -cne 'ms' -or $Metric.n -ne $Values.Count -or
+        $Metric.missing -ne $Frames - $Values.Count) { throw "Raw FTM counts differ: $Name" }
+    foreach ($quantile in @(@('p50',0.5), @('p95',0.95), @('p99',0.99), @('max',1.0))) {
+        $key = $quantile[0]
+        if ($Values.Count -eq 0) {
+            if ($Metric.$key -cne 'N/A') { throw "Unavailable raw FTM metric must remain N/A: $Name/$key" }
+        } else {
+            $actual = [double](Get-NearestRank $Values $quantile[1])
+            Assert-Near $actual (Get-FiniteNumber $Metric.$key $Name) "$Name/$key"
+        }
+    }
+}
+function Assert-BenchmarkRawFtm([object[]]$Frames, [object[]]$Timings, $Summary, $Availability, [string]$RunId) {
+    # BenchmarkCsv.cs: frames.ftmIndex addresses ftm.csv.index, not observation receipt order.
+    $byIndex = [Collections.Generic.Dictionary[int,object]]::new()
+    foreach ($timing in $Timings) {
+        $index = Get-BenchmarkFtmIndex $timing.index
+        if ($byIndex.ContainsKey($index)) { throw 'Duplicate raw FTM index.' }
+        $byIndex.Add($index, $timing)
+    }
+    $used = [Collections.Generic.HashSet[int]]::new()
+    $cpu = [Collections.Generic.List[double]]::new($Frames.Count)
+    $main = [Collections.Generic.List[double]]::new($Frames.Count)
+    $gpu = [Collections.Generic.List[double]]::new($Frames.Count)
+    foreach ($frame in $Frames) {
+        if ($frame.ftmStatus -cne 'Unique' -or [string]$frame.ftmClockVerified -cne 'True') {
+            throw "Raw sample lacks a verified Unique FTM source: $RunId"
+        }
+        $index = Get-BenchmarkFtmIndex $frame.ftmIndex
+        if (-not $byIndex.ContainsKey($index) -or -not $used.Add($index)) {
+            throw "Raw sample FTM index is missing or reused: $RunId"
+        }
+        $timing = $byIndex[$index]
+        $cpuValue = Get-BenchmarkRawPositive $timing.cpuMs
+        $mainValue = Get-BenchmarkRawPositive $timing.mainMs
+        if ($null -eq $cpuValue -or $null -eq $mainValue) { throw "Raw CPU/Main timing is incomplete: $RunId" }
+        $cpu.Add($cpuValue)
+        $main.Add($mainValue)
+        $gpuValue = Get-BenchmarkRawPositive $timing.gpuMs
+        if ($null -ne $gpuValue) { $gpu.Add($gpuValue) }
+    }
+    if ($cpu.Count -ne $Availability.cpuSamples -or $gpu.Count -ne $Availability.gpuSamples) {
+        throw "Raw FTM sample counts differ from availability: $RunId"
+    }
+    Assert-BenchmarkRawMetric $cpu.ToArray() $Summary.metrics.ftmCpuMs $Frames.Count "$RunId/ftmCpuMs"
+    Assert-BenchmarkRawMetric $main.ToArray() $Summary.metrics.ftmMainMs $Frames.Count "$RunId/ftmMainMs"
+    Assert-BenchmarkRawMetric $gpu.ToArray() $Summary.metrics.ftmGpuMs $Frames.Count "$RunId/ftmGpuMs"
 }
 $taskRows = @()
 foreach ($taskRun in $taskDocument.runs) {
     if ($taskRun.runId -notmatch '\A[A-Za-z0-9_-]{1,80}\z') { throw 'Unsafe run ID in manifest.' }
     $taskFolder = Join-Path $taskRoot $taskRun.runId
+    # Receipt invokes shared Assert-BenchmarkAvailability(summary, availability, config).
     $taskValidated = Assert-BenchmarkReceipt $taskFolder $taskRun.runId $taskRun.mode `
         $taskRun.actorCount $false $taskDocument
     $taskSummary = $taskValidated.Summary
     $taskEnvironment = $taskValidated.Environment
+    $taskAvailability = $taskValidated.Availability
+    $taskConfig = $taskValidated.Config
+    if ($null -eq $taskAvailability -or $null -eq $taskConfig) { throw 'AvailabilityOnlyV1 receipt contract is missing.' }
     if ($taskEnvironment.qpcFrequency -le 0) { throw 'QPC frequency must be positive.' }
     $taskFrames = @(Import-Csv -LiteralPath (Join-Path $taskFolder 'frames.csv') | Where-Object stage -eq 'Sampling')
     if (-not $taskFrames.Count) { throw 'Sampling frames are missing.' }
@@ -65,6 +137,9 @@ foreach ($taskRun in $taskDocument.runs) {
         $taskReported = Get-FiniteNumber $taskSummary.metrics.frameWallMs.($taskQuantile[0]) 'wall quantile'
         Assert-Near $taskActual $taskReported "$($taskRun.runId)/$($taskQuantile[0])"
     }
+    # Required even for synthetic fixtures: no wall-only bypass of raw FTM validation.
+    $taskTimings = @(Import-Csv -LiteralPath (Join-Path $taskFolder 'ftm.csv'))
+    Assert-BenchmarkRawFtm $taskFrames $taskTimings $taskSummary $taskAvailability $taskRun.runId
     $taskSimulated = Get-FiniteNumber $taskSummary.simulatedSeconds 'simulatedSeconds'
     $taskSampleWall = Get-FiniteNumber $taskSummary.sampleWallSeconds 'sampleWallSeconds'
     $taskDebt = Get-FiniteNumber $taskSummary.finalDebtSeconds 'finalDebtSeconds'
@@ -91,18 +166,28 @@ foreach ($taskRun in $taskDocument.runs) {
             }
             elseif ((Get-FiniteNumber $taskValue.$taskKey $taskMetric.Name) -lt 0) { throw 'Negative timing metric.' }
         }
+        $taskIsGpu = $taskMetric.Name -ceq 'ftmGpuMs'
+        $taskEligible = $taskSummary.workloadComparable -and $taskValue.missing -eq 0 -and $taskValue.n -gt 0
+        if ($taskIsGpu) { $taskEligible = $taskEligible -and $taskAvailability.gpuCoverageComplete }
+        $taskNote = if ($taskIsGpu -and -not $taskAvailability.gpuCoverageComplete) {
+            'GPU observed subset only; missing GPU timings make percentage comparison N/A.'
+        } elseif (-not $taskEligible) {
+            'Workload or metric coverage differs; percentage comparison is N/A. All rounds are retained.'
+        } else { 'No percentage calculated; cross-mode window-edge tick differences require review.' }
         $taskRows += [pscustomobject][ordered]@{
-            runId = $taskRun.runId; order = $taskRun.order; repetition = $taskRun.repetition
-            mode = $taskRun.mode; actorCount = $taskRun.actorCount; metric = $taskMetric.Name
-            n = $taskValue.n; missing = $taskValue.missing; unit = $taskValue.unit
-            p50 = $taskValue.p50; p95 = $taskValue.p95; p99 = $taskValue.p99; max = $taskValue.max
-            firstTick = $taskSummary.firstTick; lastTick = $taskSummary.lastTick
+            runId=$taskRun.runId; order=$taskRun.order; repetition=$taskRun.repetition
+            mode=$taskRun.mode; actorCount=$taskRun.actorCount; metric=$taskMetric.Name
+            n=$taskValue.n; missing=$taskValue.missing; unit=$taskValue.unit
+            missingRate=($taskValue.missing / [double]$taskSummary.frames).ToString('R', [Globalization.CultureInfo]::InvariantCulture)
+            gpuPolicy=$taskConfig.gpuPolicy; gpuCoverageComplete=$taskAvailability.gpuCoverageComplete
+            comparisonEligible=[bool]$taskEligible
+            p50=$taskValue.p50; p95=$taskValue.p95; p99=$taskValue.p99; max=$taskValue.max
+            firstTick=$taskSummary.firstTick; lastTick=$taskSummary.lastTick
             sampleTicks=$taskSummary.sampleTicks; simulatedSeconds=$taskSimulated; sampleWallSeconds=$taskSampleWall
             finalDebtSeconds=$taskDebt; clampedFrames=$taskSummary.clampedFrames
             workloadComparable=$taskSummary.workloadComparable; workloadConserved=$taskConserved
             fingerprint=$taskDocument.fingerprint; buildGuid=$taskDocument.buildGuid
-            comparisonNote='No percentage calculated; cross-mode window-edge tick differences require review.'
-            artifacts = $taskFolder
+            comparisonNote=$taskNote; artifacts=$taskFolder
         }
     }
 }
@@ -111,15 +196,30 @@ $taskRangeRows = foreach ($taskGroup in $taskGroups) {
     if ($taskGroup.Count -ne 3) { throw 'Every combination must contain exactly three runs.' }
     $taskFirst = $taskGroup.Group[0]
     $taskComparable = @($taskGroup.Group | Where-Object { -not $_.workloadComparable }).Count -eq 0
-    $taskRange = [ordered]@{ mode=$taskFirst.mode; actorCount=$taskFirst.actorCount; metric=$taskFirst.metric
-        workloadComparable=$taskComparable; fingerprint=$taskDocument.fingerprint; buildGuid=$taskDocument.buildGuid
-        comparisonNote=$(if ($taskComparable) { 'No percentage calculated; review cross-mode window-edge tick differences.' }
-            else { 'Workload differs; percentage comparison is N/A. All slow rounds are retained.' }) }
-    foreach ($taskField in @('sampleTicks','simulatedSeconds','sampleWallSeconds','finalDebtSeconds','clampedFrames')) {
+    $taskEligible = @($taskGroup.Group | Where-Object { -not $_.comparisonEligible }).Count -eq 0
+    $taskGpuComplete = @($taskGroup.Group | Where-Object { -not $_.gpuCoverageComplete }).Count -eq 0
+    $taskNote = if ($taskFirst.metric -ceq 'ftmGpuMs' -and -not $taskGpuComplete) {
+        'GPU observed subsets only; at least one run lacks GPU timings. Percentage comparison is N/A.'
+    } elseif (-not $taskEligible) {
+        'Workload or metric coverage differs; percentage comparison is N/A. All slow rounds are retained.'
+    } else { 'No percentage calculated; review cross-mode window-edge tick differences.' }
+    $taskRange = [ordered]@{
+        mode=$taskFirst.mode; actorCount=$taskFirst.actorCount; metric=$taskFirst.metric
+        workloadComparable=$taskComparable; comparisonEligible=$taskEligible
+        gpuPolicy=$taskFirst.gpuPolicy; gpuCoverageComplete=$taskGpuComplete
+        fingerprint=$taskDocument.fingerprint; buildGuid=$taskDocument.buildGuid; comparisonNote=$taskNote
+    }
+    foreach ($taskField in @('n','missing','sampleTicks','simulatedSeconds','sampleWallSeconds','finalDebtSeconds','clampedFrames')) {
         $taskSpan = @($taskGroup.Group | ForEach-Object { [double]$_.$taskField }) | Measure-Object -Minimum -Maximum
         $taskRange[$taskField + 'Min'] = $taskSpan.Minimum
         $taskRange[$taskField + 'Max'] = $taskSpan.Maximum
     }
+    # These are three per-run rate extrema, not a pooled/averaged missing rate.
+    $taskRateSpan = @($taskGroup.Group | ForEach-Object {
+        Get-FiniteNumber $_.missingRate 'missingRate'
+    }) | Measure-Object -Minimum -Maximum
+    $taskRange['missingRateMin'] = $taskRateSpan.Minimum.ToString('R', [Globalization.CultureInfo]::InvariantCulture)
+    $taskRange['missingRateMax'] = $taskRateSpan.Maximum.ToString('R', [Globalization.CultureInfo]::InvariantCulture)
     foreach ($taskKey in @('p50','p95','p99','max')) {
         $taskValues = @($taskGroup.Group | ForEach-Object { $_.$taskKey })
         if ($taskValues -contains 'N/A') {

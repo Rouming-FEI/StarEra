@@ -115,9 +115,9 @@ bool contains = ftmStartQpc <= earlyEntry && earlyEntry < nextFtmStartQpc;
 
 2026-10-24源码与既有Development Timeline交叉定位：当前Hits枚举按capacity²哈希桶全扫描，500实体对应524288桶；ResolveHits串行落在模拟→copy→pose依赖上。尚未证明它解释Release差值，先隔离这一因素。
 
-- [ ] 仅调整CombatHitJobs.cs与CombatSimulationSystem.cs的命中键缓冲；全部调用点仅在两文件，先统一为HitKeys命名并验证，避免混入调度/TAA/AI改动。
-- [ ] 先在DotsCombatTests.cs覆盖活动key与set成员一致、重复命中、中间/连续过期、动作及双方generation切换、批量tick；确认旧清理逻辑不能维持活动索引。
-- [ ] 复用现有预分配列表记录活动key，成功新增命中时追加一次；倒序检查同一过期谓词，删除set成员并RemoveAtSwapBack。保持capacity²上限与稳定伤害/事件顺序，不通过缩容引入战斗期扩容。
+- [x] 仅调整CombatHitJobs.cs与CombatSimulationSystem.cs的命中键缓冲；全部调用点仅在两文件，先统一为HitKeys命名并验证，避免混入调度/TAA/AI改动。
+- [x] 先在DotsCombatTests.cs覆盖活动key与set成员一致、重复命中、中间/连续过期、动作及双方generation切换、批量tick；确认旧清理逻辑不能维持活动索引。9项RED→GREEN，定向57/57；既有四tick精确事件用例继续通过。
+- [x] 复用现有预分配列表记录活动key，成功新增命中时追加一次；倒序检查同一过期谓词，删除set成员并RemoveAtSwapBack。保持capacity²上限与稳定伤害/事件顺序，不通过缩容引入战斗期扩容。完整EditMode397/397、PlayMode32/32及两档长回放通过；实现提交e782eac，尚无新Player性能结论。
 - [ ] 定向缓存测试、完整EditMode/PlayMode及200/500长回放通过后，才运行新IL2CPP构建与上述预检/矩阵；比较原始分位数和工作量，不预报改善幅度。
 
 ```powershell

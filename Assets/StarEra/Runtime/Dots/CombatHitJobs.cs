@@ -80,7 +80,8 @@ namespace StarEra.Dots
                         ? 25 : definition.Damage;
                     int applied = CombatRules.ApplyDamage(ref target, damage, Tick);
                     if (applied == 0) continue;
-                    Hits.Add(key);
+                    // One key per directed pair in the current action/lifetimes.
+                    if (Hits.Add(key)) HitKeys.AddNoResize(key);
                     States[targetIndex] = target;
                     Events.Add(new CombatEvent { Tick = Tick, Source = source.Id,
                         Target = target.Id, Amount = applied, Kind = CombatEventKind.Hit });
@@ -109,16 +110,20 @@ namespace StarEra.Dots
 
         private void RemoveExpiredHits()
         {
-            HitKeys.Clear();
-            foreach (var hit in Hits)
+            // Scan live entries, not the capacity-squared hash bucket table.
+            for (int index = HitKeys.Length - 1; index >= 0; index--)
             {
+                var hit = HitKeys[index];
                 var source = States[hit.Attacker - 1];
                 var target = States[hit.Target - 1];
                 if (source.Health <= 0 || source.Action == ActionKind.Idle
                     || source.Generation != hit.AttackerGeneration || source.ActionSequence != hit.Sequence
-                    || target.Generation != hit.TargetGeneration) HitKeys.Add(hit);
+                    || target.Generation != hit.TargetGeneration)
+                {
+                    Hits.Remove(hit);
+                    HitKeys.RemoveAtSwapBack(index);
+                }
             }
-            for (int index = 0; index < HitKeys.Length; index++) Hits.Remove(HitKeys[index]);
         }
     }
 }

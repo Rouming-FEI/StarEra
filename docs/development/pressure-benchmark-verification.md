@@ -248,6 +248,29 @@ DJ500的simulationSchedule P95为0.0181–0.0189ms，poseComplete为0.5196–0.5
 设备为i7-13650HX、RTX4060 Laptop、约16GB，Windows1080p/Balanced/D3D11，交流供电、系统平衡电源计划。相同进程内经Preparing/Warming预热；未清空磁盘缓存或采集温度/频率，不作冷缓存或固定频率结论。
 灰盒没有正式角色动画/美术负载，32个玩家实体均为模拟命令，真实网络连接仍为0。当前结果不证明32连接容量、最终场景60FPS或全项目验收。
 
+## 活动命中键索引实验
+
+2026-10-24的源码检查发现，旧RemoveExpiredHits逐tick枚举按capacity²预分配的NativeHashSet；Collections2.6.4枚举器扫描桶空间，500实体对应524288桶。
+既有Development Timeline中的ResolveHits位于串行关键路径，但没有清理函数内部marker，因此不能把整个ResolveHits时长归给空桶扫描。
+提交e782eac仅将清理遍历改为活动键列表，成功新增命中时追加一次，倒序RemoveAtSwapBack时同步移除set成员；保留原预分配容量、过期谓词、伤害候选、tick与事件顺序，不混入TAA/AI/调度调整。
+
+新增9个用例在旧逻辑下均因未维持活动索引契约而失败，不表示旧版已有玩家可见的伤害错误；改动后定向57/57、完整EditMode397/397与PlayMode32/32通过。
+完整EditMode包含200/500实体的1200tick与4200tick逐tick状态/事件回放；这些是正确性证据，Editor用时不作为Player性能数据。
+
+```text
+RED: Logs/editmode-20261024-174531-7684.xml  total=9 passed=0 failed=9
+GREEN: Logs/editmode-20261024-174636-5058.xml  total=57 passed=57 failed=0
+EditMode: Logs/editmode-20261024-174731-1609.xml  total=397 passed=397 failed=0
+PlayMode: Logs/playmode-20261024-174958-7155.xml  total=32 passed=32 failed=0
+```
+
+规格与代码独立审查未发现阻断项；仍须在新普通IL2CPP构建完成预检与正式矩阵，才能讨论性能收益。
+旧基线Release已完整复制到Builds/Baselines/Release-matrix-a-20261023，原build-source.json随包保留；运行文件指纹验证为2d692d3b472d998e4bbc5007ffb3a472ecf32267e72ee607ba22e2bc2d56b2f8，后续不覆盖此归档。
+
+本次重命名缓冲时还发现本地Burst缓存异常：相同改名源码在旧缓存下两次43/48；保留旧缓存并重新生成后48/48，换回旧缓存再次43/48，恢复新缓存又48/48。
+对应日志时间依次为173527、173845、174032、174218、174303；原字段名的相同48项为48/48。
+旧缓存保留在Library/BurstCache-stale-rename-20261024-1742，未删除或入库。对照确认本次差异随缓存切换，尚未定位缓存内部失效机制；没有改战斗规则、断言或测试门禁。
+
 ## 待验证
 
 - DOTS额外主线程成本的可复现实验、优化后新构建的完整比较；当前完整矩阵仅完成基线，不通过性能目标验收。

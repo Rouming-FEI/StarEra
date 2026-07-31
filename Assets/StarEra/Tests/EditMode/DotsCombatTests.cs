@@ -2,12 +2,173 @@ using NUnit.Framework;
 using System;
 using StarEra.Dots;
 using StarEra.Simulation;
+using Unity.Collections;
+using Unity.Jobs;
 using Unity.Mathematics;
 
 namespace StarEra.Tests
 {
     public class DotsCombatTests
     {
+        [TestCase(0)]
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        [TestCase(4)]
+        public void HitKeyIndexRetainsLiveEntriesAcrossAdjacentExpirations(int cause)
+        {
+            using var cache = new HitCache(7, false);
+            for (int attacker = 1; attacker <= 5; attacker++)
+            {
+                var key = cache.Key(attacker, attacker == 1 || attacker == 4 ? 6 : 7);
+                Assert.That(cache.Hits.Add(key), Is.True);
+                cache.Keys.AddNoResize(key);
+            }
+            int setCapacity = cache.Hits.Capacity, indexCapacity = cache.Keys.Capacity;
+            if (cause == 4)
+            {
+                var target = cache.States[6];
+                target.Generation++;
+                cache.States[6] = target;
+            }
+            else foreach (int id in new[] { 2, 3, 5 })
+            {
+                var actor = cache.States[id - 1];
+                if (cause == 0) actor.Action = ActionKind.Idle;
+                if (cause == 1) actor.Health = 0;
+                if (cause == 2) actor.Generation++;
+                if (cause == 3) actor.ActionSequence++;
+                cache.States[id - 1] = actor;
+            }
+            cache.Run(7);
+            cache.AssertIndex(2);
+            Assert.That(cache.Hits.Contains(cache.Key(1, 6)), Is.True);
+            Assert.That(cache.Hits.Contains(cache.Key(4, 6)), Is.True);
+            Assert.That(cache.Events.Length, Is.Zero);
+            Assert.That(cache.Hits.Capacity, Is.EqualTo(setCapacity));
+            Assert.That(cache.Keys.Capacity, Is.EqualTo(indexCapacity));
+            for (int index = 0; index < 5; index++)
+            {
+                var actor = cache.States[index];
+                actor.Action = ActionKind.Idle;
+                cache.States[index] = actor;
+            }
+            cache.Run(8);
+            cache.AssertIndex(0);
+        }
+
+        [TestCase(0)]
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        public void HitKeyIndexDeduplicatesUntilTheActionOrLifetimeChanges(int change)
+        {
+            using var cache = new HitCache(2, true);
+            cache.Run(7);
+            cache.AssertIndex(1);
+            Assert.That(cache.States[1].Health, Is.EqualTo(9980));
+            Assert.That(cache.Events.Length, Is.EqualTo(1));
+            cache.Run(8);
+            cache.AssertIndex(1);
+            Assert.That(cache.States[1].Health, Is.EqualTo(9980));
+            Assert.That(cache.Events.Length, Is.Zero);
+            var source = cache.States[0];
+            var target = cache.States[1];
+            if (change == 0) source.ActionSequence++;
+            if (change == 1) source.Generation++;
+            if (change == 2) target.Generation++;
+            if (change == 3)
+            {
+                source.Action = ActionKind.Idle;
+                cache.States[0] = source;
+                cache.Run(9);
+                cache.AssertIndex(0);
+                source.Action = ActionKind.Attack1;
+                source.ActionSequence++;
+            }
+            cache.States[0] = source;
+            cache.States[1] = target;
+            cache.Run(9);
+            cache.AssertIndex(1);
+            Assert.That(cache.Hits.Contains(cache.Key(1, 2)), Is.True);
+            Assert.That(cache.States[1].Health, Is.EqualTo(9960));
+            Assert.That(cache.Events.Length, Is.EqualTo(1));
+            cache.Run(10);
+            cache.AssertIndex(1);
+            Assert.That(cache.States[1].Health, Is.EqualTo(9960));
+            Assert.That(cache.Events.Length, Is.Zero);
+        }
+
+        private sealed class HitCache : IDisposable
+        {
+            public NativeArray<ActorState> States;
+            private NativeArray<ActorTickResult> results;
+            private NativeStream candidates;
+            public NativeHashSet<HitKey> Hits;
+            public NativeList<HitKey> Keys;
+            public NativeList<CombatEvent> Events;
+
+            public HitCache(int count, bool candidate)
+            {
+                States = new NativeArray<ActorState>(count, Allocator.TempJob);
+                results = new NativeArray<ActorTickResult>(count, Allocator.TempJob);
+                candidates = new NativeStream(count, Allocator.TempJob);
+                Hits = new NativeHashSet<HitKey>(count * count, Allocator.TempJob);
+                Keys = new NativeList<HitKey>(count * count, Allocator.TempJob);
+                Events = new NativeList<CombatEvent>(count * 8, Allocator.TempJob);
+                var writer = candidates.AsWriter();
+                for (int index = 0; index < count; index++)
+                {
+                    var kind = index == 0 || count == 7 && index < 5 ? ActorKind.Player : ActorKind.Enemy;
+                    var actor = CombatSpawn.Create(index + 1, kind, new float2(16, 17));
+                    actor.Health = actor.MaxHealth = 10000;
+                    actor.Action = kind == ActorKind.Player ? ActionKind.Attack1 : ActionKind.Idle;
+                    actor.ActionStart = 1;
+                    actor.ActionSequence = 1;
+                    States[index] = actor;
+                    writer.BeginForEachIndex(index);
+                    if (candidate && index == 0) writer.Write(1);
+                    writer.EndForEachIndex();
+                }
+            }
+
+            public HitKey Key(int source, int target) => new HitKey
+            {
+                Attacker = source, Target = target, Sequence = States[source - 1].ActionSequence,
+                AttackerGeneration = States[source - 1].Generation, TargetGeneration = States[target - 1].Generation
+            };
+
+            public void Run(ulong tick)
+            {
+                Events.Clear();
+                new ResolveHitsJob { States = States, Results = results, Count = States.Length,
+                    Tick = tick, Reader = candidates.AsReader(), Hits = Hits, HitKeys = Keys, Events = Events }
+                    .Schedule().Complete();
+            }
+
+            public void AssertIndex(int expected)
+            {
+                Assert.That(Hits.Count, Is.EqualTo(expected));
+                Assert.That(Keys.Length, Is.EqualTo(expected), "The dense index must contain each live hit once.");
+                var unique = new System.Collections.Generic.HashSet<HitKey>();
+                for (int index = 0; index < Keys.Length; index++)
+                {
+                    Assert.That(unique.Add(Keys[index]), Is.True, "Duplicate indexed hit.");
+                    Assert.That(Hits.Contains(Keys[index]), Is.True, "Index retained an expired key.");
+                }
+            }
+
+            public void Dispose()
+            {
+                Events.Dispose();
+                Keys.Dispose();
+                Hits.Dispose();
+                candidates.Dispose();
+                results.Dispose();
+                States.Dispose();
+            }
+        }
+
         [Test]
         public void DisposalWaitsForAnUnpublishedFourTickFrame()
         {

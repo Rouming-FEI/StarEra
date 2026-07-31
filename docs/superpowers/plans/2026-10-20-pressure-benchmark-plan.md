@@ -10,6 +10,8 @@
 
 **2026-10-24 检查点：** AvailabilityOnlyV1的定向EditMode42/42、完整PlayMode32/32及六组Release短预检已通过。修复启动窗口恢复后，2026-10-23正式矩阵matrix-a-20261023-190521-7480固定18轮全部通过；337642个Sampling帧的CPU/Main及源帧完整，各轮3599tick且工作量可比。逐轮统计、三次范围和独立原始CSV复核均已完成，旧失焦失败保持原状。DOTS的managedWork P95仍高于ReferenceMain，总帧/Main范围重叠，性能目标尚未达成；继续定位依赖链与调度成本。详见 [验证记录](../../development/pressure-benchmark-verification.md)。
 
+**优化版本进展：** 命中清理已改为活动key索引；完整EditMode397/397、PlayMode32/32及两档长回放通过。新普通IL2CPP构建0 errors/warnings，六组新包短预检及准备图通过。2026-10-24用户确认500实体完整managedWork P95相对ReferenceMain至少下降10%，200实体无稳定回退，报告三轮范围与整帧P99。两次新矩阵分别在首轮和第2轮因失焦停止；最新成功首轮保留，未完成其余组合，等待连续前台运行时段，不作优化收益结论。
+
 **独立诊断进展：** DJ500 Development短轮raw可实际载入，首次载入2000帧811–2810、重读1184帧1627–2810，逐次以实际范围为准。观察到Burst模拟/姿态Jobs及有效GC/内存计数器；首次导出保留的678帧Sampling中GC记录为0 bytes。部分早期历史未载入，退出内存汇总待核查，不等于完整诊断或M2验收。
 
 ## 固定合同

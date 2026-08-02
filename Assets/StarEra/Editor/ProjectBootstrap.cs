@@ -40,6 +40,16 @@ namespace StarEra.Editor
             EditorApplication.update += Poll;
         }
 
+        public static void InstallNetworkingDependencies()
+        {
+            deadline = EditorApplication.timeSinceStartup + 600;
+            request = UnityEditor.PackageManager.Client.AddAndRemove(new[]
+            {
+                "com.unity.netcode@1.14.3", "com.unity.transport@2.6.0"
+            });
+            EditorApplication.update += Poll;
+        }
+
         private static void Poll()
         {
             if (!request.IsCompleted)
@@ -59,7 +69,8 @@ namespace StarEra.Editor
             }
             Debug.Log("[StarEra.Setup] Resolved " + string.Join(", ", request.Result
                 .Where(package => package.name is "com.unity.mathematics" or "com.unity.test-framework"
-                    or "com.unity.entities" or "com.unity.burst" or "com.unity.collections")
+                    or "com.unity.entities" or "com.unity.burst" or "com.unity.collections"
+                    or "com.unity.netcode" or "com.unity.transport")
                 .Select(package => $"{package.name}@{package.version}")));
             AssetDatabase.SaveAssets();
             EditorApplication.Exit(0);

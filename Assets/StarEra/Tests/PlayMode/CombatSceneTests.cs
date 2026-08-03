@@ -2,6 +2,7 @@ using System.Collections;
 using NUnit.Framework;
 using StarEra.Client;
 using StarEra.Simulation;
+using Unity.Entities;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -13,6 +14,21 @@ namespace StarEra.Tests
     {
         private GameObject root;
         private Scene loaded;
+
+        [Test]
+        public void OfflineStartupDoesNotCreateNetworkWorlds()
+        {
+            var defaultWorld = World.DefaultGameObjectInjectionWorld;
+            Assert.That(defaultWorld, Is.Not.Null);
+            Assert.That(defaultWorld.Flags, Is.EqualTo(WorldFlags.Game));
+            foreach (var world in World.All)
+            {
+                Assert.That(world.Flags.HasFlag(WorldFlags.GameServer), Is.False, world.Name);
+                Assert.That(world.Flags.HasFlag(WorldFlags.GameClient), Is.False, world.Name);
+                Assert.That(world.Flags.HasFlag(WorldFlags.GameThinClient), Is.False, world.Name);
+            }
+        }
+
         [UnityTearDown]
         public IEnumerator Cleanup()
         {

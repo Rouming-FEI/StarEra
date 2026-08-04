@@ -20,7 +20,7 @@
 
 文件：`Assets/StarEra/Editor/ProjectBootstrap.cs`、`Packages/manifest.json`、`Packages/packages-lock.json`。
 
-- [ ] 在现有Editor安装器增加InstallNetworkingDependencies，复用已有Poll/超时/退出逻辑，安装下列两个精确版本，并扩展成功日志筛选：
+- [x] 在现有Editor安装器增加InstallNetworkingDependencies，复用已有Poll/超时/退出逻辑，安装下列两个精确版本，并扩展成功日志筛选：
 
 ```csharp
 request = UnityEditor.PackageManager.Client.AddAndRemove(new[]
@@ -29,15 +29,15 @@ request = UnityEditor.PackageManager.Client.AddAndRemove(new[]
 });
 ```
 
-- [ ] 先执行ProjectBootstrap.ImportAndSave验证安装器编译，明确暂存该文件并提交；不为可逆依赖配置编造行为测试。
-- [ ] 关闭Editor后，以batchmode执行ProjectBootstrap.InstallNetworkingDependencies；不传-quit，让异步请求通过EditorApplication.update完成。
-- [ ] 读取UPM实际结果、manifest及lock，确认两个直接依赖和既有Entities/Burst/Collections版本；检查编译错误与退出码后，将两个自动生成包文件一起提交。禁止手写lock。
+- [x] 先执行ProjectBootstrap.ImportAndSave验证安装器编译，明确暂存该文件并提交；不为可逆依赖配置编造行为测试。
+- [x] 关闭Editor后，以batchmode执行ProjectBootstrap.InstallNetworkingDependencies；不传-quit，让异步请求通过EditorApplication.update完成。
+- [x] 读取UPM实际结果、manifest及lock，确认两个直接依赖和既有Entities/Burst/Collections版本；检查编译错误与退出码后，将两个自动生成包文件一起提交。禁止手写lock。
 
 ## 任务2：默认离线启动的行为回归
 
 文件：`Assets/StarEra/Tests/PlayMode/CombatSceneTests.cs`、`Assets/StarEra/Runtime/StarEraBootstrap.cs`及Unity生成的meta。
 
-- [ ] 先在已有PlayMode夹具加入黑盒断言：默认injection world存在且为普通Game World，World.All无GameServer/GameClient角色；不直接测试bootstrap返回值。
+- [x] 先在已有PlayMode夹具加入黑盒断言：默认injection world存在且为普通Game World，World.All无GameServer/GameClient角色；不直接测试bootstrap返回值。
 
 ```csharp
 Assert.That(World.DefaultGameObjectInjectionWorld, Is.Not.Null);
@@ -48,8 +48,8 @@ foreach (var world in World.All)
 }
 ```
 
-- [ ] 运行该用例确认新包默认bootstrap创建网络World导致RED；若实际未创建，先查有效bootstrap及Editor配置，不能把无关失败当作RED。
-- [ ] 添加以下组合入口，默认不调用base.Initialize，也不手工替代Entities初始化流程：
+- [x] 运行该用例确认新包默认bootstrap创建网络World导致RED；实际失败为Expected Game / Actual GameServer。
+- [x] 添加以下组合入口，默认不调用base.Initialize，也不手工替代Entities初始化流程；独立审查后另加Preserve与一次启动日志：
 
 ```csharp
 using Unity.NetCode;
@@ -66,12 +66,12 @@ namespace StarEra
 }
 ```
 
-- [ ] 让Unity生成meta，运行新用例与现有PlayMode验证GREEN；检查离线实体、视图和Native所有权没有变化，相关资产/meta同批提交。
+- [x] 让Unity生成meta，运行新用例与现有PlayMode验证GREEN；完整PlayMode33/33，补Preserve后启动用例1/1，相关EditMode52/52。检查资产/meta并提交；Player裁剪仍待后续实际构建验证。
 
 ## 任务3：记录主工程接入状态
 
-- [ ] 更新`docs/development/network-foundation-verification.md`：实际安装版本、日志、RED/GREEN、现有离线回归和明确未覆盖项。
-- [ ] 更新AGENTS中的“主工程未安装网络包”陈述；复核依赖方向、暂存差异、回溯时间与工作区，不在本批宣称完成M3。
+- [x] 更新`docs/development/network-foundation-verification.md`：实际安装版本、日志、RED/GREEN、现有离线回归和明确未覆盖项。
+- [x] 更新AGENTS中的“主工程未安装网络包”陈述；复核依赖方向、暂存差异、回溯时间与工作区，不在本批宣称完成M3。
 
 ## 后续功能顺序
 

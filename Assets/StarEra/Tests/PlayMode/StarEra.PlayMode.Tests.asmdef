@@ -1,7 +1,7 @@
 {
   "name": "StarEra.PlayMode.Tests",
   "rootNamespace": "StarEra.Tests",
-  "references": ["StarEra.Client", "StarEra.Dots", "StarEra.Simulation", "Unity.Mathematics", "Unity.Collections", "Unity.Entities"],
+  "references": ["StarEra.Client", "StarEra.Dots", "StarEra.Simulation", "StarEra.Networking", "Unity.NetCode", "Unity.Mathematics", "Unity.Collections", "Unity.Entities"],
   "optionalUnityReferences": ["TestAssemblies"],
   "autoReferenced": false
 }

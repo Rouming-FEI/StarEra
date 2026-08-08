@@ -1,5 +1,8 @@
 using Unity.Entities;
 using Unity.NetCode;
+using System.Runtime.CompilerServices;
+
+[assembly: InternalsVisibleTo("StarEra.PlayMode.Tests")]
 
 namespace StarEra.Networking
 {
@@ -30,6 +33,7 @@ namespace StarEra.Networking
     }
 
     internal struct SessionJoinSent : IComponentData { public uint Nonce; }
+    internal struct SessionJoinRejected : IComponentData { }
 
     internal struct SessionConnection : ICleanupComponentData
     {

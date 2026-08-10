@@ -1,5 +1,6 @@
 using StarEra.Simulation;
 using StarEra.Dots;
+using StarEra.Networking;
 using UnityEngine;
 using Unity.Mathematics;
 using System.Collections.Generic;
@@ -41,7 +42,7 @@ namespace StarEra.Client
         public CombatHud Hud;
         public bool AutomaticTicks { get; set; } = true;
         public double DiscardedWallTime { get; private set; }
-        public int ActorCount => world.Actors.Count;
+        public int ActorCount => world?.Actors.Count ?? 0;
         public int PlayerId { get; private set; }
         public ulong Tick => world.Tick;
         public ActorState PlayerSnapshot => world.GetActor(PlayerId);
@@ -55,6 +56,19 @@ namespace StarEra.Client
             visibility = GetComponent<ActorViewVisibility>();
             if (visibility == null) visibility = gameObject.AddComponent<ActorViewVisibility>();
             visibility.Initialize(viewList, CompleteFrame);
+            if (NetworkEntry.IsOnline)
+            {
+                AutomaticTicks = false;
+                enabled = false;
+                input.enabled = false;
+                if (Hud != null) Hud.gameObject.SetActive(false);
+                if (Orbit != null)
+                {
+                    Orbit.enabled = false;
+                    if (NetworkEntry.Role == NetworkRole.Server) Orbit.gameObject.SetActive(false);
+                }
+                return;
+            }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "--dots") >= 0) Backend = CombatBackend.Dots;
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "--pose-jobs") >= 0) Poses = PoseMode.Jobs;
             if (Backend == CombatBackend.Dots) { dots = new DotsCombatWorld(64); world = dots; }

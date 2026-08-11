@@ -1,0 +1,134 @@
+param(
+    [string]$ProjectPath = (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent),
+    [ValidateRange(15, 120)][int]$TimeoutSeconds = 60,
+    [string]$RunId = ('udp-' + (Get-Date -Format 'yyyyMMdd-HHmmss-ffff'))
+)
+$ErrorActionPreference = 'Stop'
+function Assert-NetworkBuildProvenance($Provenance, $Report, $Identity) {
+    if ($null -eq $Provenance -or $Provenance.buildGuid -cne $Report.buildGuid -or
+        $Provenance.fingerprint -cne $Identity.fingerprint -or
+        $Provenance.sourceRevision -notmatch '\A[0-9a-f]{40}([0-9a-f]{24})?\z' -or
+        (Get-BenchmarkFingerprintFromHashes $Provenance.hashes) -cne $Identity.fingerprint) {
+        throw 'Build provenance does not identify this runtime build and source revision.'
+    }
+}
+. (Join-Path $PSScriptRoot 'Benchmark-Artifacts.ps1')
+$taskProject = (Resolve-Path -LiteralPath $ProjectPath).Path
+if ($RunId -notmatch '\A[A-Za-z0-9_-]{1,80}\z') { throw 'Invalid run ID.' }
+if (Get-CimInstance Win32_Process -Filter "Name = 'Unity.exe'" | Where-Object {
+    $_.CommandLine -and $_.CommandLine.Contains($taskProject, [StringComparison]::OrdinalIgnoreCase)
+}) { throw 'Close this project Editor before running Players.' }
+if (Get-CimInstance Win32_Process -Filter "Name = 'StarEra.exe'") { throw 'Close other StarEra Players first.' }
+$taskBuild = Join-Path $taskProject 'Builds/WindowsRelease'
+$taskReport = Read-BenchmarkJson (Join-Path $taskBuild 'build-summary.json')
+Assert-BenchmarkReleaseBuildReport $taskReport
+$taskFingerprint = Get-BenchmarkBuildFingerprint $taskBuild
+$taskSource = Read-BenchmarkJson (Join-Path $taskBuild 'build-source.json')
+Assert-NetworkBuildProvenance $taskSource $taskReport $taskFingerprint
+$taskOutput = Join-Path $taskProject ('Builds/NetworkRuns/' + $RunId)
+if (Test-Path -LiteralPath $taskOutput) { throw 'Run evidence already exists.' }
+New-Item -ItemType Directory -Path $taskOutput | Out-Null
+$taskPlayers = [Collections.Generic.List[object]]::new()
+$taskWatch = [Diagnostics.Stopwatch]::StartNew()
+
+function Start-NetworkParticipant([string]$Label, [string[]]$ModeArguments) {
+    $taskLog = Join-Path $taskOutput ($Label + '.log')
+    $taskArgs = @($ModeArguments) + @('--network-smoke', '--network-timeout', "$TimeoutSeconds",
+        '-batchmode', '-nographics', '-logFile', $taskLog)
+    $taskQuoted = @($taskArgs | ForEach-Object {
+        if ($_.Contains('"')) { throw 'Unexpected quote in Player argument.' }
+        '"' + $_ + '"'
+    })
+    $taskProcess = Start-Process -FilePath (Join-Path $taskBuild 'StarEra.exe') `
+        -ArgumentList $taskQuoted -WindowStyle Hidden -PassThru
+    $taskParticipant = [pscustomobject]@{ label=$Label; process=$taskProcess; log=$taskLog }
+    $taskPlayers.Add($taskParticipant)
+    Write-Output "Started $Label PID=$($taskProcess.Id) log=$taskLog"
+}
+
+try {
+    Start-NetworkParticipant 'server' @('--server', '--port', '0')
+    $taskServer = $taskPlayers[0]
+    $taskReady = $null
+    while ($taskWatch.Elapsed.TotalSeconds -lt 30) {
+        $taskServer.process.Refresh()
+        if ($taskServer.process.HasExited) { throw 'Server exited before READY; inspect its log.' }
+        if (Test-Path -LiteralPath $taskServer.log) {
+            $taskText = [string](Get-Content -LiteralPath $taskServer.log -Raw)
+            $taskReady = [regex]::Match($taskText,
+                '\[StarEra.Network\] READY role=Server port=(\d+) transport=UDP backend=IL2CPP guid=([a-f0-9]{32}) protocol=1 session=(\d+)')
+            if ($taskReady.Success) { break }
+        }
+        Start-Sleep -Milliseconds 100
+    }
+    if (-not $taskReady -or -not $taskReady.Success) { throw 'Server READY timeout.' }
+    $taskPort = [ushort]$taskReady.Groups[1].Value
+    if ($taskPort -eq 0 -or $taskReady.Groups[2].Value -cne $taskReport.buildGuid) { throw 'Server build or port mismatch.' }
+    $taskSessionId = $taskReady.Groups[3].Value
+    if ([ulong]$taskSessionId -eq 0) { throw 'Invalid server session identity.' }
+    Start-NetworkParticipant 'client-a' @('--connect', '127.0.0.1', '--port', "$taskPort")
+    Start-NetworkParticipant 'client-b' @('--connect', '127.0.0.1', '--port', "$taskPort")
+    while ($taskWatch.Elapsed.TotalSeconds -lt $TimeoutSeconds + 45) {
+        $taskRunning = 0
+        foreach ($taskParticipant in $taskPlayers) {
+            $taskParticipant.process.Refresh()
+            if (-not $taskParticipant.process.HasExited) { $taskRunning++; continue }
+            $taskParticipant.process.WaitForExit()
+            if ($taskParticipant.process.ExitCode -ne 0) { throw "Player failed: $($taskParticipant.label); retain logs." }
+        }
+        if ($taskRunning -eq 0) { break }
+        Start-Sleep -Milliseconds 200
+    }
+    if ($taskRunning -ne 0) { throw 'Network smoke timed out; incomplete logs retained.' }
+}
+finally {
+    foreach ($taskParticipant in $taskPlayers) {
+        $taskParticipant.process.Refresh()
+        if (-not $taskParticipant.process.HasExited) { Stop-Process -Id $taskParticipant.process.Id }
+    }
+}
+
+$taskClientProofs = @()
+$taskIdentities = [Collections.Generic.HashSet[string]]::new()
+$taskNetworkIds = [Collections.Generic.HashSet[int]]::new()
+foreach ($taskParticipant in $taskPlayers) {
+    $taskText = [string](Get-Content -LiteralPath $taskParticipant.log -Raw)
+    if ($taskText -match 'Exception:|Crash!!!|Assertion failed|A Native Collection has not been disposed|Leak Detected') {
+        throw "Runtime error in $($taskParticipant.label); retain logs."
+    }
+    if ($taskText -match '\[StarEra.Runtime\]') { throw 'Online Player started the offline encounter.' }
+    if ($taskParticipant.label -eq 'server') {
+        if ($taskText -notmatch '\[StarEra.Network\] SMOKE passed=True role=Server reason=two_clients_left joined=2 left=2 active=0 peak=2 rejected=0') {
+            throw 'Server did not prove two simultaneous accepted clients and two departures.'
+        }
+        continue
+    }
+    $taskClientReady = [regex]::Match($taskText,
+        '\[StarEra.Network\] READY role=Client port=(\d+) transport=UDP backend=IL2CPP guid=([a-f0-9]{32}) protocol=1')
+    if (-not $taskClientReady.Success -or [ushort]$taskClientReady.Groups[1].Value -ne $taskPort -or
+        $taskClientReady.Groups[2].Value -cne $taskReport.buildGuid) { throw 'Client READY/build/port proof mismatch.' }
+    $taskClient = [regex]::Match($taskText,
+        '\[StarEra.Network\] SMOKE passed=True role=Client reason=client_left joined=1 left=1 active=0 peak=1 rejected=0 networkId=(\d+) session=(\d+) epoch=(\d+)')
+    if (-not $taskClient.Success) { throw 'Client Join/departure proof is missing.' }
+    $taskNetworkId = [int]$taskClient.Groups[1].Value
+    $taskClientSession = $taskClient.Groups[2].Value
+    $taskEpoch = $taskClient.Groups[3].Value
+    if ($taskClientSession -cne $taskSessionId -or [ulong]$taskEpoch -eq 0 -or $taskNetworkId -le 0 -or
+        -not $taskIdentities.Add($taskClientSession + '/' + $taskEpoch) -or -not $taskNetworkIds.Add($taskNetworkId)) {
+        throw 'Client identities are invalid, duplicated or belong to another server session.'
+    }
+    $taskClientProofs += [ordered]@{
+        label=$taskParticipant.label; processId=$taskParticipant.process.Id; networkId=$taskNetworkId
+        sessionId=$taskClientSession; connectionEpoch=$taskEpoch; log=$taskParticipant.log
+    }
+}
+if ($taskClientProofs.Count -ne 2) { throw 'Exactly two independent clients are required.' }
+$null = Assert-BenchmarkBuildFingerprint $taskBuild $taskFingerprint
+Write-BenchmarkJsonNew (Join-Path $taskOutput 'runner-validation.json') ([ordered]@{
+    passed=$true; buildGuid=$taskReport.buildGuid; fingerprint=$taskFingerprint.fingerprint
+    hashes=$taskFingerprint.hashes; sourceRevision=$taskSource.sourceRevision
+    serverProcessId=$taskServer.process.Id; sessionId=$taskSessionId; port=$taskPort
+    clients=$taskClientProofs; elapsedSeconds=$taskWatch.Elapsed.TotalSeconds
+    scope='Three ordinary Windows IL2CPP processes, full Client Worlds, headless UDP; not Dedicated Server or combat validation.'
+})
+Write-Output "Native UDP smoke: PASS; participants=3; joined=2; left=2; output=$taskOutput"

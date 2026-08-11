@@ -14,7 +14,7 @@
 - 先以占位角色、简化地形和基础表现制作灰盒原型，贯通战斗、联机与流式加载；接入真实模型和动画后必须重新测量性能，灰盒结果不能代表最终美术负载下的表现。
 - 包含真实服务端与多个客户端连接；本地机器人测试不能替代真实网络测试。
 - 首阶段客户端仅面向 Windows PC，采用键鼠操作；移动端不纳入本阶段验收。
-- 战斗服务端采用 Unity Dedicated Server；Netcode for Entities 1.14.3 + Unity Transport 2.6.0已于2026-10-24通过UPM安装并在主工程锁定。当前仅完成依赖与默认启动隔离，隔离实验和基础接入不代表已完成权威联机、弱网或容量验收；Dedicated Server构建模块尚待补齐。
+- 战斗服务端采用 Unity Dedicated Server；主工程已锁定Netcode for Entities 1.14.3 + Unity Transport 2.6.0，已完成显式World、真实UDP、版本握手、连接SessionId/Epoch及断线清理，并通过普通Windows IL2CPP服务端模式加两个独立Client进程的headless功能验证。这不是战斗复制、预测/平滑、弱网或容量验收；Dedicated Server构建模块尚待补齐。
 - 同步降频接受按空间/移动状态分组，再按观察者调整优先级；不要求逐实体逐观察者独立固定频率。框架版本升级必须重跑快照适配与分组调度验证。
 - 战斗采用第三人称视角、WASD 移动和鼠标控制镜头，包含普攻、技能及闪避，首阶段以 PVE 为主。
 - 首阶段容量目标为同一区域 32 个玩家连接、200–500 个同屏总实体；总实体包括玩家、怪物及召唤物。这是待验证目标，不代表已经达到。
@@ -34,7 +34,8 @@
 - 用户于 2026-10-13 确认统一快照时序：AI 读取 tick 开始状态，动作/移动独立更新，伤害按攻击者及目标稳定 ID 顺序结算。参考与 DOTS 后端共享该规则，不能让 AI 读到部分已更新状态。
 - 使用 API 前核对当前安装版本及官方文档；依赖使用固定版本并维护 manifest 与 lock 文件。
 - 主工程已锁定 Entities 1.4.4、Burst 1.8.28、Collections 2.6.4、Netcode for Entities 1.14.3与Transport 2.6.0；不能把DOTS后端验证或网络依赖安装当成权威联机或性能验收。
-- 默认离线入口由项目bootstrap关闭自动连接并回退到Entities原Game World初始化；网络World仅由后续显式在线入口创建。保持离线灰盒、benchmark和既有DOTS World隔离；反射发现的bootstrap显式标注Preserve，IL2CPP行为仍须实际Player验证。
+- 默认离线入口由项目bootstrap关闭自动连接并回退到Entities原Game World初始化；--server/--connect显式创建网络World，在线场景停用旧本地战斗、输入和HUD。保持离线灰盒、benchmark和既有DOTS World隔离；bootstrap显式标注Preserve，其基本在线启动已通过普通IL2CPP，后续新复制/桥接路径仍须实际Player验证。
+- 连接身份使用Server SessionId与单调ConnectionEpoch，NetworkId取自真实连接；这些都不能直接充当ActorId或恢复凭证。错向RPC必须消费并拒绝，同连接重复Join保持幂等；战斗接入另行建立所有权、Generation及退场槽位规则。
 - 引入依赖前检查平台、IL2CPP/AOT、许可、维护状态和打包可行性；不同时引入职责重叠的框架。
 - 公共接口或数据协议变更前搜索全部调用方，列出影响与兼容策略；外部输入必须做边界检查。
 

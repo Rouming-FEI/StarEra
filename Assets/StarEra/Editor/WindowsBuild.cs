@@ -38,13 +38,24 @@ namespace StarEra.Editor
                 PlayerSettings.enableFrameTimingStats = true;
                 string folder = development ? "Builds/Windows" : "Builds/WindowsRelease";
                 Directory.CreateDirectory(folder);
-                var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+                var preloadedAssets = PlayerSettings.GetPreloadedAssets();
+                BuildReport report;
+                try
                 {
-                    scenes = new[] { scene },
-                    locationPathName = folder + "/StarEra.exe",
-                    target = BuildTarget.StandaloneWindows64,
-                    options = development ? BuildOptions.Development : BuildOptions.None
-                });
+                    report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+                    {
+                        scenes = new[] { scene },
+                        locationPathName = folder + "/StarEra.exe",
+                        target = BuildTarget.StandaloneWindows64,
+                        options = development ? BuildOptions.Development : BuildOptions.None
+                    });
+                }
+                finally
+                {
+                    // Package callbacks temporarily preload generated assets and then delete them.
+                    PlayerSettings.SetPreloadedAssets(preloadedAssets);
+                    AssetDatabase.SaveAssets();
+                }
                 var summary = report.summary;
                 var evidence = new Evidence
                 {

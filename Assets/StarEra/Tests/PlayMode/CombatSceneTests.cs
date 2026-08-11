@@ -2,6 +2,7 @@ using System.Collections;
 using NUnit.Framework;
 using StarEra.Client;
 using StarEra.Simulation;
+using StarEra.Networking;
 using Unity.Entities;
 using Unity.Mathematics;
 using UnityEngine;
@@ -27,6 +28,38 @@ namespace StarEra.Tests
                 Assert.That(world.Flags.HasFlag(WorldFlags.GameClient), Is.False, world.Name);
                 Assert.That(world.Flags.HasFlag(WorldFlags.GameThinClient), Is.False, world.Name);
             }
+        }
+
+        [UnityTest]
+        public IEnumerator OnlineEntryKeepsTheOfflineEncounterDisabled()
+        {
+            var original = World.DefaultGameObjectInjectionWorld;
+            bool background = Application.runInBackground;
+            var host = NetworkEntry.Start(NetworkLaunchOptions.Parse(new[] { "--server", "--port", "0" }),
+                _ => Assert.Fail("A normal online session must not automatically exit."));
+            var networkWorld = host.Session.World;
+            try
+            {
+                root = new GameObject("OnlineEncounterIsolation");
+                var controller = root.AddComponent<CombatSceneController>();
+                yield return null;
+                Assert.That(NetworkEntry.IsOnline, Is.True);
+                Assert.That(controller.enabled, Is.False);
+                Assert.That(controller.ActorCount, Is.Zero);
+                Assert.That(controller.Views.Count, Is.Zero);
+                Assert.That(root.GetComponent<CombatInput>().enabled, Is.False);
+                Assert.That(World.DefaultGameObjectInjectionWorld, Is.SameAs(original));
+            }
+            finally
+            {
+                host.Session.Dispose();
+                Object.Destroy(host.gameObject);
+                Application.runInBackground = background;
+            }
+            yield return null;
+            Assert.That(NetworkEntry.IsOnline, Is.False);
+            Assert.That(networkWorld.IsCreated, Is.False);
+            Assert.That(World.DefaultGameObjectInjectionWorld, Is.SameAs(original));
         }
 
         [UnityTearDown]

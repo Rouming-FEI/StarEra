@@ -29,7 +29,7 @@ namespace StarEra.Simulation
 
         public static bool TryStartAction(ref ActorState actor, in CombatCommand command, ulong tick)
         {
-            if (actor.Health <= 0 || actor.Action == ActionKind.Dead || command.ActorId != actor.Id
+            if (actor.Retired || actor.Health <= 0 || actor.Action == ActionKind.Dead || command.ActorId != actor.Id
                 || command.Tick != tick || !math.all(math.isfinite(command.Move))
                 || !math.all(math.isfinite(command.Aim))) return false;
             var buttons = command.Buttons;
@@ -77,7 +77,7 @@ namespace StarEra.Simulation
 
         public static void AdvanceAction(ref ActorState actor, ulong tick)
         {
-            if (actor.Action == ActionKind.Idle || actor.Action == ActionKind.Dead || tick < actor.ActionStart) return;
+            if (actor.Retired || actor.Action == ActionKind.Idle || actor.Action == ActionKind.Dead || tick < actor.ActionStart) return;
             var definition = GetDefinition(actor.Action);
             if (tick - actor.ActionStart < (ulong)(definition.Windup + definition.Active + definition.Recovery)) return;
             bool buffered = actor.BufferedAttack && IsAttack(actor.Action);
@@ -90,7 +90,7 @@ namespace StarEra.Simulation
 
         public static int ApplyDamage(ref ActorState actor, int damage, ulong tick)
         {
-            if (damage <= 0 || actor.Health <= 0 || actor.Action == ActionKind.Dead) return 0;
+            if (actor.Retired || damage <= 0 || actor.Health <= 0 || actor.Action == ActionKind.Dead) return 0;
             if (actor.Action == ActionKind.Dodge && ActionTiming.IsActive(actor.ActionStart, tick, 0, 12)) return 0;
             int applied = math.min(damage, actor.Health);
             actor.Health -= applied;
@@ -106,7 +106,7 @@ namespace StarEra.Simulation
         public static bool TryRespawn(ref ActorState actor, ulong tick)
         {
             ulong delay = actor.Kind == ActorKind.Player ? 180ul : 600ul;
-            if (actor.Action != ActionKind.Dead || tick < actor.DeathTick || tick - actor.DeathTick < delay
+            if (actor.Retired || actor.Action != ActionKind.Dead || tick < actor.DeathTick || tick - actor.DeathTick < delay
                 || actor.Generation == uint.MaxValue) return false;
             actor.Generation++;
             actor.Health = actor.MaxHealth;

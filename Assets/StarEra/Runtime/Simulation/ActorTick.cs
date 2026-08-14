@@ -14,6 +14,7 @@ namespace StarEra.Simulation
         public static ActorTickResult Advance(ActorState actor, EnemyState brain,
             CombatCommand command, bool controlled, ActorState target, ulong tick)
         {
+            if (actor.Retired) return new ActorTickResult { Actor = actor, Brain = default };
             actor.PreviousPosition = actor.Position;
             if (actor.Action == ActionKind.Dead)
             {

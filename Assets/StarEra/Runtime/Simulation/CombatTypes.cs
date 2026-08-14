@@ -24,7 +24,7 @@ namespace StarEra.Simulation
         public ActionKind Action;
         public float2 Position, PreviousPosition, Forward, MotionDirection, SpawnPosition;
         public ulong ActionStart, NextDodge, NextDash, NextSlash, DeathTick, ComboExpires;
-        public bool BufferedAttack;
+        public bool BufferedAttack, Retired;
     }
 
     public struct ActionDefinition

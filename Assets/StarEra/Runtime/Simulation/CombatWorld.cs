@@ -31,6 +31,13 @@ namespace StarEra.Simulation
 
         public int SpawnActor(ActorKind kind, float2 position)
         {
+            for (int index = 0; index < actors.Count; index++)
+            {
+                if (!CombatSpawn.CanReuse(actors[index])) continue;
+                var next = CombatSpawn.Reuse(actors[index], kind, position);
+                SetSlot(index, next);
+                return next.Id;
+            }
             int id = actors.Count + 1;
             actors.Add(CombatSpawn.Create(id, kind, position));
             brains.Add(default);
@@ -44,6 +51,22 @@ namespace StarEra.Simulation
         {
             if (id <= 0 || id > actors.Count) throw new ArgumentOutOfRangeException(nameof(id));
             return actors[id - 1];
+        }
+
+        public bool RetireActor(int id, uint generation)
+        {
+            var actor = GetActor(id);
+            if (!CombatSpawn.TryRetire(ref actor, generation)) return false;
+            SetSlot(id - 1, actor);
+            return true;
+        }
+
+        private void SetSlot(int index, ActorState actor)
+        {
+            actors[index] = snapshot[index] = actor;
+            brains[index] = default;
+            commandSlots[index] = default;
+            present[index] = false;
         }
 
         public void Step(CombatCommand command)
@@ -64,7 +87,8 @@ namespace StarEra.Simulation
             for (int commandIndex = 0; commandIndex < commands.Count; commandIndex++)
             {
                 var command = commands[commandIndex];
-                GetActor(command.ActorId);
+                if (GetActor(command.ActorId).Retired)
+                    throw new ArgumentException("Retired actor cannot receive commands.", nameof(commands));
                 if (command.Tick != tick) throw new ArgumentOutOfRangeException(nameof(command.Tick));
                 if (!math.all(math.isfinite(command.Move)) || !math.all(math.isfinite(command.Aim)))
                     throw new ArgumentException("Movement and aim must be finite.", nameof(commands));
@@ -80,7 +104,7 @@ namespace StarEra.Simulation
             for (int index = 0; index < actors.Count; index++)
             {
                 var actor = snapshot[index];
-                var target = !present[index] && actor.Kind != ActorKind.Player && actor.Health > 0
+                var target = !actor.Retired && !present[index] && actor.Kind != ActorKind.Player && actor.Health > 0
                     ? ClosestPlayer(actor.Position) : default;
                 var result = ActorTick.Advance(actor, brains[index], commandSlots[index], present[index], target, Tick);
                 actors[index] = result.Actor;
@@ -100,7 +124,7 @@ namespace StarEra.Simulation
             float distance = float.PositiveInfinity;
             foreach (var actor in snapshot)
             {
-                if (actor.Kind != ActorKind.Player || actor.Health <= 0) continue;
+                if (actor.Retired || actor.Kind != ActorKind.Player || actor.Health <= 0) continue;
                 float current = math.distancesq(position, actor.Position);
                 if (current >= distance) continue;
                 closest = actor;
@@ -117,7 +141,7 @@ namespace StarEra.Simulation
             {
                 var actor = actors[hit.Attacker - 1];
                 var target = actors[hit.Target - 1];
-                if (actor.Health <= 0 || actor.Action == ActionKind.Idle
+                if (actor.Retired || target.Retired || actor.Health <= 0 || actor.Action == ActionKind.Idle
                     || actor.Generation != hit.AttackerGeneration || actor.ActionSequence != hit.Sequence
                     || target.Generation != hit.TargetGeneration) expiredHits.Add(hit);
             }
@@ -130,12 +154,13 @@ namespace StarEra.Simulation
             {
                 var source = actors[sourceIndex];
                 var definition = CombatRules.GetDefinition(source.Action);
-                if (source.Health <= 0 || definition.Damage <= 0
+                if (source.Retired || source.Health <= 0 || definition.Damage <= 0
                     || !ActionTiming.IsActive(source.ActionStart, Tick, (uint)definition.Windup, (uint)definition.Active)) continue;
                 for (int targetIndex = 0; targetIndex < actors.Count; targetIndex++)
                 {
                     var target = actors[targetIndex];
-                    if (target.Health <= 0 || (target.Kind == ActorKind.Player) == (source.Kind == ActorKind.Player)) continue;
+                    if (target.Retired || target.Health <= 0
+                        || (target.Kind == ActorKind.Player) == (source.Kind == ActorKind.Player)) continue;
                     var key = new HitKey { Attacker = source.Id, Target = target.Id, Sequence = source.ActionSequence,
                         AttackerGeneration = source.Generation, TargetGeneration = target.Generation };
                     if (hits.Contains(key)) continue;

@@ -56,9 +56,14 @@ namespace StarEra.Dots
 
         public int SpawnActor(ActorKind kind, float2 position)
         {
-            CheckAlive();
-            if (inFlight || readerPending || queuedCount != 0)
-                throw new InvalidOperationException("Cannot spawn while a frame or reader is pending.");
+            CheckSlotWritable();
+            for (int index = 0; index < actors.Count; index++)
+            {
+                if (!CombatSpawn.CanReuse(actors[index])) continue;
+                var next = CombatSpawn.Reuse(actors[index], kind, position);
+                SetSlot(index, next);
+                return next.Id;
+            }
             if (actors.Count >= capacity) throw new InvalidOperationException("Actor capacity reached.");
             var actor = CombatSpawn.Create(actors.Count + 1, kind, position);
             var entity = world.EntityManager.CreateEntity(typeof(ActorComponent), typeof(LocalTransform));
@@ -74,6 +79,34 @@ namespace StarEra.Dots
             CheckAlive();
             if (id <= 0 || id > actors.Count) throw new ArgumentOutOfRangeException(nameof(id));
             return actors[id - 1];
+        }
+        public bool RetireActor(int id, uint generation)
+        {
+            CheckSlotWritable();
+            var actor = GetActor(id);
+            if (!CombatSpawn.TryRetire(ref actor, generation)) return false;
+            SetSlot(id - 1, actor);
+            return true;
+        }
+
+        private void CheckSlotWritable()
+        {
+            CheckAlive();
+            if (inFlight || readerPending || queuedCount != 0)
+                throw new InvalidOperationException("Cannot change actor slots while a frame or reader is pending.");
+        }
+
+        private void SetSlot(int index, ActorState actor)
+        {
+            world.EntityManager.SetComponentData(entities[index], new ActorComponent { State = actor });
+            var transform = LocalTransform.FromPosition(new float3(actor.Position.x, 1, actor.Position.y));
+            transform.Rotation = quaternion.LookRotationSafe(new float3(actor.Forward.x, 0, actor.Forward.y), math.up());
+            world.EntityManager.SetComponentData(entities[index], transform);
+            actors[index] = system.Before[index] = system.After[index] = actor;
+            system.Results[index] = default;
+            scratch[index] = default;
+            seen[index] = false;
+            for (int offset = 0; offset < 4; offset++) system.Commands[offset * capacity + index] = default;
         }
         public void Step(CombatCommand command)
         {
@@ -106,7 +139,8 @@ namespace StarEra.Dots
             for (int index = 0; index < commands.Count; index++)
             {
                 var command = commands[index];
-                GetActor(command.ActorId);
+                if (GetActor(command.ActorId).Retired)
+                    throw new ArgumentException("Retired actor cannot receive commands.", nameof(commands));
                 if (command.Tick != tick) throw new ArgumentOutOfRangeException(nameof(commands));
                 if (!math.all(math.isfinite(command.Move)) || !math.all(math.isfinite(command.Aim))
                     || (command.Buttons & ~valid) != 0 || seen[command.ActorId - 1])

@@ -51,14 +51,14 @@ namespace StarEra.Dots
             var slot = Commands[CommandOffset + index];
             bool controlled = slot.Present != 0;
             ActorState target = default;
-            if (!controlled && state.Kind != ActorKind.Player && state.Health > 0)
+            if (!state.Retired && !controlled && state.Kind != ActorKind.Player && state.Health > 0)
             {
                 float distance = float.PositiveInfinity;
                 // Snapshot slots are in stable ID order; ties keep the smaller ID.
                 for (int candidateIndex = 0; candidateIndex < Count; candidateIndex++)
                 {
                     var candidate = Before[candidateIndex];
-                    if (candidate.Kind != ActorKind.Player || candidate.Health <= 0) continue;
+                    if (candidate.Retired || candidate.Kind != ActorKind.Player || candidate.Health <= 0) continue;
                     float current = math.distancesq(state.Position, candidate.Position);
                     if (current >= distance) continue;
                     target = candidate;

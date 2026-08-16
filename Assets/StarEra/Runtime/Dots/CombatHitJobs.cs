@@ -19,14 +19,14 @@ namespace StarEra.Dots
             Writer.BeginForEachIndex(index);
             var source = States[index];
             var definition = CombatRules.GetDefinition(source.Action);
-            if (source.Health > 0 && definition.Damage > 0
+            if (!source.Retired && source.Health > 0 && definition.Damage > 0
                 && ActionTiming.IsActive(source.ActionStart, Tick,
                     (uint)definition.Windup, (uint)definition.Active))
             {
                 for (int targetIndex = 0; targetIndex < Count; targetIndex++)
                 {
                     var target = States[targetIndex];
-                    if (target.Health <= 0
+                    if (target.Retired || target.Health <= 0
                         || (target.Kind == ActorKind.Player) == (source.Kind == ActorKind.Player)) continue;
                     bool overlaps = source.Action == ActionKind.Dash
                         ? HitMath.InSweep(source.PreviousPosition, source.Position, target.Position, definition.Range)
@@ -60,7 +60,7 @@ namespace StarEra.Dots
                 // Cache at row start, after damage from all earlier sources.
                 var source = States[sourceIndex];
                 var definition = CombatRules.GetDefinition(source.Action);
-                bool active = source.Health > 0 && definition.Damage > 0
+                bool active = !source.Retired && source.Health > 0 && definition.Damage > 0
                     && ActionTiming.IsActive(source.ActionStart, Tick,
                         (uint)definition.Windup, (uint)definition.Active);
                 int candidateCount = Reader.BeginForEachIndex(sourceIndex);
@@ -70,7 +70,7 @@ namespace StarEra.Dots
                     int targetIndex = Reader.Read<int>();
                     if (!active) continue;
                     var target = States[targetIndex];
-                    if (target.Health <= 0
+                    if (target.Retired || target.Health <= 0
                         || (target.Kind == ActorKind.Player) == (source.Kind == ActorKind.Player)) continue;
                     var key = new HitKey { Attacker = source.Id, Target = target.Id,
                         Sequence = source.ActionSequence, AttackerGeneration = source.Generation,
@@ -116,7 +116,7 @@ namespace StarEra.Dots
                 var hit = HitKeys[index];
                 var source = States[hit.Attacker - 1];
                 var target = States[hit.Target - 1];
-                if (source.Health <= 0 || source.Action == ActionKind.Idle
+                if (source.Retired || target.Retired || source.Health <= 0 || source.Action == ActionKind.Idle
                     || source.Generation != hit.AttackerGeneration || source.ActionSequence != hit.Sequence
                     || target.Generation != hit.TargetGeneration)
                 {

@@ -7,6 +7,17 @@ namespace StarEra.Tests
 {
     public class DotsReplayTests
     {
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ReplayComparisonRejectsRetiredDifference(bool retireExpected)
+        {
+            var expected = CombatSpawn.Create(1, ActorKind.Player, new float2(16));
+            var actual = expected;
+            if (retireExpected) expected.Retired = true;
+            else actual.Retired = true;
+            Assert.Throws<AssertionException>(() => CompareActor(expected, actual, 1));
+        }
+
         [Test]
         public void ReplayComparisonRejectsNonFinitePose(
             [Values(float.NaN, float.PositiveInfinity, float.NegativeInfinity)] float value,
@@ -94,7 +105,7 @@ namespace StarEra.Tests
                 && expected.ActionStart == actual.ActionStart && expected.NextDodge == actual.NextDodge
                 && expected.NextDash == actual.NextDash && expected.NextSlash == actual.NextSlash
                 && expected.DeathTick == actual.DeathTick && expected.ComboExpires == actual.ComboExpires
-                && expected.BufferedAttack == actual.BufferedAttack;
+                && expected.BufferedAttack == actual.BufferedAttack && expected.Retired == actual.Retired;
             if (!same) Assert.Fail($"Discrete state differs at tick {tick}, actor {expected.Id}: HP {expected.Health}/{actual.Health}, action {expected.Action}/{actual.Action}.");
             if (!FinitePose(expected) || !FinitePose(actual))
                 Assert.Fail($"Non-finite pose at tick {tick}, actor {expected.Id}.");

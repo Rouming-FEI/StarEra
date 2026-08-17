@@ -207,7 +207,8 @@ namespace StarEra.Client.Benchmark
                 expected.ActionSequence != actual.ActionSequence || expected.ActionStart != actual.ActionStart ||
                 expected.NextDodge != actual.NextDodge || expected.NextDash != actual.NextDash ||
                 expected.NextSlash != actual.NextSlash || expected.DeathTick != actual.DeathTick ||
-                expected.ComboExpires != actual.ComboExpires || expected.BufferedAttack != actual.BufferedAttack)
+                expected.ComboExpires != actual.ComboExpires || expected.BufferedAttack != actual.BufferedAttack ||
+                expected.Retired != actual.Retired)
                 throw new InvalidOperationException($"Discrete state differs at tick {tick}, actor {expected.Id}.");
             if (!FinitePose(expected) || !FinitePose(actual))
                 throw new InvalidOperationException($"Non-finite pose at tick {tick}, actor {expected.Id}.");

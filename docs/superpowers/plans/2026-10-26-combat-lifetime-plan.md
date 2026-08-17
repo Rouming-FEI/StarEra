@@ -21,10 +21,10 @@
 
 文件：`Runtime/Simulation/CombatTypes.cs`、`CombatSpawn.cs`、`CombatRules.cs`、`ActorTick.cs`、`EnemyBrain.cs`；路径前缀均为`Assets/StarEra/`。
 
-- [ ] 增加Retired数据声明与最小接口占位后，先写`Tests/EditMode/CombatLifetimeRulesTests.cs`：退场幂等/旧生命拒绝、复用重置/耗尽拒绝，以及正生命值退场角色的动作、伤害、AI、复活隔离。先观察真实断言失败，再补实现。
-- [ ] 退场入口校验Id、Generation与Retired；保留位置/生命值用于检查，停止动作并清空BufferedAttack/MotionDirection。复用通过CombatSpawn.Create重新校验种类和位置，再推进Generation。
-- [ ] ActorTick最前面忽略Retired；CombatRules拒绝退场动作/伤害/复活并停止AdvanceAction；EnemyBrain同时排除退场敌人与目标。
-- [ ] 运行下列EditMode命令，要求零编译错误、相关测试全通过；每1–2个逻辑文件及meta分批提交。
+- [x] 增加Retired数据声明与最小接口占位后，先写`Tests/EditMode/CombatLifetimeRulesTests.cs`：退场幂等/旧生命拒绝、复用重置/耗尽拒绝，以及正生命值退场角色的动作、伤害、AI、复活隔离。先观察真实断言失败，再补实现。
+- [x] 退场入口校验Id、Generation与Retired；保留位置/生命值用于检查，停止动作并清空BufferedAttack/MotionDirection。复用通过CombatSpawn.Create重新校验种类和位置，再推进Generation。
+- [x] ActorTick最前面忽略Retired；CombatRules拒绝退场动作/伤害/复活并停止AdvanceAction；EnemyBrain同时排除退场敌人与目标。
+- [x] 运行下列EditMode命令，要求零编译错误、相关测试全通过；每1–2个逻辑文件及meta分批提交。
 
 ```powershell
 rtk proxy pwsh -NoProfile -File Tools/Unity/Run-Tests.ps1 -Mode EditMode -Filter "StarEra.Tests.CombatLifetimeRulesTests;StarEra.Tests.CombatRulesTests;StarEra.Tests.EnemyBrainTests"
@@ -34,18 +34,18 @@ rtk proxy pwsh -NoProfile -File Tools/Unity/Run-Tests.ps1 -Mode EditMode -Filter
 
 文件：`ICombatWorld.cs`、`CombatWorld.cs`、`Runtime/Dots/DotsCombatWorld.cs`、`CombatEntityJobs.cs`、`CombatHitJobs.cs`；测试`Tests/EditMode/CombatLifetimeWorldTests.cs`。
 
-- [ ] 增加接口与最小占位，编写双后端参数化行为测试并运行RED：退场后不获AI/伤害、退场攻击者不继续命中、死敌退场不复活、容量内反复复用且旧Generation不能退场新生命。
-- [ ] Reference重置该槽的brain/snapshot/command/present；DOTS重置ActorComponent、LocalTransform、After及托管槽，不创建第二个Entity。先成功构造新状态再写回，非法Spawn不改变旧槽。
-- [ ] DOTS的退场/Spawn均拒绝排队、在途或复制读者；测试三个状态，Complete之后重试成功。Dispose及故障门面规则保持。
-- [ ] 两后端命令验证拒绝Retired；AI候选、命中候选、稳定结算、命中缓存清理显式跳过Retired，不能只依赖Health变成零。
-- [ ] 运行生命周期测试GREEN及原边界测试；按1–2个文件拆分提交，Unity生成meta一起提交。
+- [x] 增加接口与最小占位，编写双后端参数化行为测试并运行RED：退场后不获AI/伤害、退场攻击者不继续命中、死敌退场不复活、容量内反复复用且旧Generation不能退场新生命。
+- [x] Reference重置该槽的brain/snapshot/command/present；DOTS重置ActorComponent、LocalTransform、After及托管槽，不创建第二个Entity。先成功构造新状态再写回，非法Spawn不改变旧槽。
+- [x] DOTS的退场/Spawn均拒绝排队、在途或复制读者；测试三个状态，Complete之后重试成功。Dispose及故障门面规则保持。
+- [x] 两后端命令验证拒绝Retired；AI候选、命中候选、稳定结算、命中缓存清理显式跳过Retired，不能只依赖Health变成零。
+- [x] 运行生命周期测试GREEN及原边界测试；按1–2个文件拆分提交，Unity生成meta一起提交。
 
 ## 任务3：等价性与交付证据
 
-- [ ] 更新`Tests/EditMode/DotsReplayTests.cs`和`Runtime/Client/Benchmark/BenchmarkPreflight.cs`的状态比较，确保Retired差异可被发现；先用不一致状态观察RED，再改比较器。
-- [ ] 运行完整EditMode与PlayMode回归；若只有纯模拟路径变化，不为本批重复IL2CPP会话构建，也不将旧构建当本批运行证明。
-- [ ] 独立审查生命周期、Native依赖、槽位重置与测试边界，修复实际问题后再确认结果。
-- [ ] 写入`docs/development/combat-lifetime-verification.md`并更新本计划，记录实际XML/日志和剩余网络接线；检查diff、提交时间与工作区。
+- [x] 更新`Tests/EditMode/DotsReplayTests.cs`和`Runtime/Client/Benchmark/BenchmarkPreflight.cs`的状态比较，确保Retired差异可被发现；先用不一致状态观察RED，再改比较器。
+- [x] 运行完整EditMode与PlayMode回归；若只有纯模拟路径变化，不为本批重复IL2CPP会话构建，也不将旧构建当本批运行证明。
+- [x] 独立审查生命周期、Native依赖、槽位重置与测试边界，修复实际问题后再确认结果。
+- [x] 写入`docs/development/combat-lifetime-verification.md`并更新本计划，记录实际XML/日志和剩余网络接线；检查diff、提交时间与工作区。
 
 ```powershell
 rtk proxy pwsh -NoProfile -File Tools/Unity/Run-Tests.ps1 -Mode EditMode -Filter StarEra.Tests

@@ -36,6 +36,7 @@
 - 主工程已锁定 Entities 1.4.4、Burst 1.8.28、Collections 2.6.4、Netcode for Entities 1.14.3与Transport 2.6.0；不能把DOTS后端验证或网络依赖安装当成权威联机或性能验收。
 - 默认离线入口由项目bootstrap关闭自动连接并回退到Entities原Game World初始化；--server/--connect显式创建网络World，在线场景停用旧本地战斗、输入和HUD。保持离线灰盒、benchmark和既有DOTS World隔离；bootstrap显式标注Preserve，其基本在线启动已通过普通IL2CPP，后续新复制/桥接路径仍须实际Player验证。
 - 连接身份使用Server SessionId与单调ConnectionEpoch，NetworkId取自真实连接；这些都不能直接充当ActorId或恢复凭证。错向RPC必须消费并拒绝，同连接重复Join保持幂等；战斗接入另行建立所有权、Generation及退场槽位规则。
+- 模拟层已支持RetireActor(id, generation)和退场槽位复用：Actors/ActorCount/EntityCount仍包含已分配的退场槽，不压缩Id-1索引；复用推进Generation并重置状态，耗尽代次不回绕。DOTS有排队tick、Job或复制读者时不能修改槽位。此能力尚未接到真实连接所有权/断线，不代表战斗复制完成；网络接入必须从实际SourceConnection读取该连接的Epoch，不能使用服务端全局最新Epoch代替。
 - 引入依赖前检查平台、IL2CPP/AOT、许可、维护状态和打包可行性；不同时引入职责重叠的框架。
 - 公共接口或数据协议变更前搜索全部调用方，列出影响与兼容策略；外部输入必须做边界检查。
 

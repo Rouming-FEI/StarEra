@@ -44,6 +44,7 @@ namespace StarEra.Networking
                 NetworkStreamReceiveSystem.DriverConstructor = new UdpDrivers();
                 owned = options.Role == NetworkRole.Server
                     ? ClientServerBootstrap.CreateServerWorld(name) : ClientServerBootstrap.CreateClientWorld(name);
+                CombatGhostFactory.Initialize(owned);
                 var manager = owned.EntityManager;
                 var config = manager.CreateEntity(typeof(SessionConfiguration), typeof(SessionStatus));
                 uint nonce = unchecked((uint)Guid.NewGuid().GetHashCode());

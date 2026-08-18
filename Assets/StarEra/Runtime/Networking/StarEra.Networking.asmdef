@@ -1,5 +1,5 @@
 {
   "name": "StarEra.Networking",
   "rootNamespace": "StarEra.Networking",
-  "references": ["Unity.Entities", "Unity.NetCode", "Unity.Networking.Transport", "Unity.Collections", "Unity.Burst", "Unity.Mathematics"]
+  "references": ["StarEra.Simulation", "StarEra.Dots", "Unity.Entities", "Unity.NetCode", "Unity.Networking.Transport", "Unity.Collections", "Unity.Burst", "Unity.Mathematics"]
 }

@@ -1,0 +1,29 @@
+using StarEra.Simulation;
+using Unity.Entities;
+using Unity.NetCode;
+
+namespace StarEra.Networking
+{
+    public struct CombatGhostState : IComponentData
+    {
+        [GhostField(Quantization = 0)] public ActorState State;
+        [GhostField] public ulong SimulationTick;
+        [GhostField] public ulong SessionId;
+        [GhostField] public ulong OwnerEpoch;
+    }
+
+    internal struct CombatGhostPrefab : IComponentData { public Entity Value; }
+
+    public struct CombatServerStatus : IComponentData
+    {
+        public ulong Tick;
+        public int ActivePlayers, AllocatedSlots, GhostCount;
+    }
+
+    internal struct CombatPlayerConnection : ICleanupComponentData
+    {
+        public int ActorId, NetworkId;
+        public uint Generation;
+        public ulong Epoch;
+    }
+}

@@ -4,6 +4,19 @@ param(
     [string]$RunId = ('udp-' + (Get-Date -Format 'yyyyMMdd-HHmmss-ffff'))
 )
 $ErrorActionPreference = 'Stop'
+function Read-NetworkCombatProof([string]$Text, [string]$Role, [string]$SessionId, [string]$Epoch) {
+    $taskMatch = [regex]::Match($Text, '\[StarEra.Network\] COMBAT passed=True role=' + $Role +
+        ' actors=(\d+) tick=(\d+) actorId=(\d+) generation=(\d+) session=(\d+) epoch=(\d+)')
+    if (-not $taskMatch.Success -or [int]$taskMatch.Groups[1].Value -ne 11 -or
+        [ulong]$taskMatch.Groups[2].Value -lt 11 -or $taskMatch.Groups[5].Value -cne $SessionId -or
+        $taskMatch.Groups[6].Value -cne $Epoch) { throw "Missing or invalid combat replication proof for $Role." }
+    $taskActorId = [int]$taskMatch.Groups[3].Value
+    $taskGeneration = [uint]$taskMatch.Groups[4].Value
+    if ($Role -eq 'Client' -and ($taskActorId -le 0 -or $taskGeneration -eq 0)) {
+        throw 'Client combat ownership proof is invalid.'
+    }
+    return [ordered]@{ actors=11; tick=$taskMatch.Groups[2].Value; actorId=$taskActorId; generation=$taskGeneration }
+}
 function Assert-NetworkBuildProvenance($Provenance, $Report, $Identity) {
     if ($null -eq $Provenance -or $Provenance.buildGuid -cne $Report.buildGuid -or
         $Provenance.fingerprint -cne $Identity.fingerprint -or
@@ -101,6 +114,7 @@ foreach ($taskParticipant in $taskPlayers) {
         if ($taskText -notmatch '\[StarEra.Network\] SMOKE passed=True role=Server reason=two_clients_left joined=2 left=2 active=0 peak=2 rejected=0') {
             throw 'Server did not prove two simultaneous accepted clients and two departures.'
         }
+        $taskServerCombat = Read-NetworkCombatProof $taskText 'Server' $taskSessionId '0'
         continue
     }
     $taskClientReady = [regex]::Match($taskText,
@@ -120,6 +134,7 @@ foreach ($taskParticipant in $taskPlayers) {
     $taskClientProofs += [ordered]@{
         label=$taskParticipant.label; processId=$taskParticipant.process.Id; networkId=$taskNetworkId
         sessionId=$taskClientSession; connectionEpoch=$taskEpoch; log=$taskParticipant.log
+        combat=(Read-NetworkCombatProof $taskText 'Client' $taskSessionId $taskEpoch)
     }
 }
 if ($taskClientProofs.Count -ne 2) { throw 'Exactly two independent clients are required.' }
@@ -128,7 +143,8 @@ Write-BenchmarkJsonNew (Join-Path $taskOutput 'runner-validation.json') ([ordere
     passed=$true; buildGuid=$taskReport.buildGuid; fingerprint=$taskFingerprint.fingerprint
     hashes=$taskFingerprint.hashes; sourceRevision=$taskSource.sourceRevision
     serverProcessId=$taskServer.process.Id; sessionId=$taskSessionId; port=$taskPort
+    serverCombat=$taskServerCombat
     clients=$taskClientProofs; elapsedSeconds=$taskWatch.Elapsed.TotalSeconds
-    scope='Three ordinary Windows IL2CPP processes, full Client Worlds, headless UDP; not Dedicated Server or combat validation.'
+    scope='Three ordinary Windows IL2CPP processes, full Client Worlds, headless UDP with authoritative actor state replication; not Dedicated Server, input, prediction, presentation or performance validation.'
 })
 Write-Output "Native UDP smoke: PASS; participants=3; joined=2; left=2; output=$taskOutput"

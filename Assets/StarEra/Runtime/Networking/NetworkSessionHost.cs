@@ -1,4 +1,7 @@
 using System;
+using StarEra.Simulation;
+using Unity.Collections;
+using Unity.NetCode;
 using UnityEngine;
 using Stopwatch = System.Diagnostics.Stopwatch;
 
@@ -14,6 +17,8 @@ namespace StarEra.Networking
         private bool originalBackground, terminal, disconnectRequested;
         private double joinedAt = -1;
         private int peakActive;
+        private bool combatProved;
+        private ulong firstCombatTick;
 
         internal void Initialize(NetworkSession session, NetworkLaunchOptions options, Action<int> exit, bool background)
         {
@@ -45,12 +50,13 @@ namespace StarEra.Networking
                     last = state;
                 }
                 if (!Options.Smoke) return;
+                if (!combatProved) CaptureCombatProof(state);
                 if (state.RejectedTotal != 0) { Finish(false, "rejected", state); return; }
                 if (watch.Elapsed.TotalSeconds >= Options.TimeoutSeconds) { Finish(false, "timeout", state); return; }
                 if (Options.Role == NetworkRole.Server)
                 {
                     if (state.JoinedTotal == 2 && state.LeftTotal == 2 && state.ActiveConnections == 0 && peakActive >= 2)
-                        Finish(true, "two_clients_left", state);
+                        Finish(combatProved, combatProved ? "two_clients_left" : "missing_combat_state", state);
                     return;
                 }
                 if (state.JoinedTotal == 1 && joinedAt < 0) joinedAt = watch.Elapsed.TotalSeconds;
@@ -66,7 +72,7 @@ namespace StarEra.Networking
                     disconnectRequested = true;
                 }
                 if (disconnectRequested && state.LeftTotal == 1 && state.ActiveConnections == 0)
-                    Finish(true, "client_left", state);
+                    Finish(combatProved, combatProved ? "client_left" : "missing_combat_state", state);
             }
             catch (Exception error)
             {
@@ -74,6 +80,51 @@ namespace StarEra.Networking
                 terminal = true;
                 quit(2);
             }
+        }
+
+        private void CaptureCombatProof(SessionStatus state)
+        {
+            var manager = Session.World.EntityManager;
+            ulong tick = 0;
+            int actorId = 0;
+            uint generation = 0;
+            if (Options.Role == NetworkRole.Server)
+            {
+                using var query = manager.CreateEntityQuery(typeof(CombatServerStatus));
+                if (query.IsEmptyIgnoreFilter) return;
+                var combat = query.GetSingleton<CombatServerStatus>();
+                if (combat.ActivePlayers != 2 || combat.GhostCount != 11) return;
+                tick = combat.Tick;
+            }
+            else
+            {
+                if (state.ActiveConnections != 1) return;
+                using var query = manager.CreateEntityQuery(typeof(CombatGhostState), typeof(GhostOwner));
+                using var actors = query.ToComponentDataArray<CombatGhostState>(Allocator.Temp);
+                using var owners = query.ToComponentDataArray<GhostOwner>(Allocator.Temp);
+                if (actors.Length != 11) return;
+                tick = ulong.MaxValue;
+                int enemies = 0, local = 0;
+                for (int index = 0; index < actors.Length; index++)
+                {
+                    var actor = actors[index];
+                    if (actor.SessionId != state.SessionId || actor.State.Id <= 0 || actor.State.Retired
+                        || actor.State.Generation == 0 || actor.SimulationTick == 0) return;
+                    tick = Math.Min(tick, actor.SimulationTick);
+                    if (actor.State.Kind != ActorKind.Player) enemies++;
+                    if (owners[index].NetworkId != state.NetworkId) continue;
+                    if (actor.State.Kind != ActorKind.Player || actor.OwnerEpoch != state.ConnectionEpoch) return;
+                    local++;
+                    actorId = actor.State.Id;
+                    generation = actor.State.Generation;
+                }
+                if (enemies != 9 || local != 1) return;
+            }
+            if (firstCombatTick == 0) firstCombatTick = tick;
+            if (tick <= firstCombatTick || tick - firstCombatTick < 10) return;
+            combatProved = true;
+            ulong epoch = Options.Role == NetworkRole.Server ? 0 : state.ConnectionEpoch;
+            Debug.Log($"[StarEra.Network] COMBAT passed=True role={Options.Role} actors=11 tick={tick} actorId={actorId} generation={generation} session={state.SessionId} epoch={epoch}");
         }
 
         private void Finish(bool passed, string reason, SessionStatus state)

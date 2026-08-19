@@ -21,7 +21,7 @@ namespace StarEra.Networking
             });
             var holder = manager.CreateEntity(typeof(CombatGhostPrefab));
             manager.SetComponentData(holder, new CombatGhostPrefab { Value = prefab });
-            if ((world.Flags & WorldFlags.GameServer) == 0) return;
+            if (!world.IsServer()) return;
             manager.AddComponent<CombatServerStatus>(holder);
             var rate = new ClientServerTickRate
             {

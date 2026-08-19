@@ -60,6 +60,22 @@ namespace StarEra.Tests
         }
 
         [UnityTest]
+        public IEnumerator ServerDisposeReleasesOnlyItsOwnCombatWorld()
+        {
+            int before = CombatWorldCount();
+            using var server = Server();
+            using var client = Client(server.BoundPort);
+            yield return Wait(() => ServerStatus(server).Tick > 0 && client.Status.ActiveConnections == 1,
+                "The server must create and advance its own combat world.");
+            Assert.That(CombatWorldCount(), Is.EqualTo(before + 1));
+            using (var query = client.World.EntityManager.CreateEntityQuery(typeof(CombatServerStatus)))
+                Assert.That(query.IsEmptyIgnoreFilter, Is.True, "Clients must not run the authoritative bridge.");
+            server.Dispose();
+            Assert.That(CombatWorldCount(), Is.EqualTo(before));
+            Assert.That(client.World.IsCreated, Is.True);
+        }
+
+        [UnityTest]
         public IEnumerator DisconnectRemovesPlayerAndRejoinReusesSlotWithNewLife()
         {
             using var server = Server();
@@ -84,6 +100,13 @@ namespace StarEra.Tests
         }
 
         private static NetworkSession Server() => NetworkSession.Start(NetworkLaunchOptions.Parse(new[] { "--server", "--port", "0" }));
+        private static int CombatWorldCount()
+        {
+            int count = 0;
+            foreach (var world in World.All)
+                if (world.IsCreated && world.Name == "StarEra Combat") count++;
+            return count;
+        }
         private static NetworkSession Client(ushort port) => NetworkSession.Start(NetworkLaunchOptions.Parse(new[] { "--connect", "127.0.0.1", "--port", port.ToString() }));
         private static List<CombatGhostState> States(NetworkSession session)
         {

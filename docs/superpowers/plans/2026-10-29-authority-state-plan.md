@@ -20,23 +20,23 @@
 
 ## 任务1：网络时钟与协议状态
 
-- [ ] 新增`Runtime/Networking/CombatNetworkClock.cs`及`Tests/EditMode/CombatNetworkClockTests.cs`。接口`ulong Tick`、`int Advance(NetworkTick end,int batch)`；先最小stub与测试跑RED，再实现连续/重复/逆序/batch1..4/回绕/非法参数不改状态，运行GREEN。
-- [ ] 修改Networking asmdef引用Simulation/Dots；EditMode测试asmdef引用Unity.NetCode。新增`CombatGhostComponents.cs`：State wrapper、prefab单例、服务端状态、连接角色cleanup。声明本身不代表复制成功。
-- [ ] 按1–2个文件及时提交；Unity生成meta成对提交。
+- [x] 新增`Runtime/Networking/CombatNetworkClock.cs`及`Tests/EditMode/CombatNetworkClockTests.cs`。接口`ulong Tick`、`int Advance(NetworkTick end,int batch)`；先最小stub与测试跑RED，再实现连续/重复/逆序/batch1..4/回绕/非法参数不改状态，运行GREEN。
+- [x] 修改Networking asmdef引用Simulation/Dots；EditMode测试asmdef引用Unity.NetCode。新增`CombatGhostComponents.cs`：State wrapper、prefab单例、服务端状态、连接角色cleanup。声明本身不代表复制成功。
+- [x] 按1–2个文件及时提交；Unity生成meta成对提交。
 
 ## 任务2：prefab与服务端桥接
 
-- [ ] 新增`Tests/PlayMode/NetworkCombatStateTests.cs`：真实UDP双Client取得9敌人+各自Player完整状态，owner/Epoch隔离、服务端模拟持续推进；先观察缺少复制的RED。
-- [ ] 新增`CombatGhostPrefab.cs`统一创建State/GhostOwner后Convert；NetworkSession.Start在World建立后、Listen/Connect前调用。固定Name与Interpolated模式，字段Clamp/无浮点量化；不修改框架包。
-- [ ] 新增`CombatServerSystem.cs`：Require配置/prefab/NetworkTime，握手后接纳；根据真实连接状态清理独立角色cleanup；逐batch Step空输入推进AI并更新ghost，所有者随复活Generation更新；OnDestroy释放自有DotsCombatWorld。
-- [ ] 测试晚加入完整基线、断线移除、重连新Epoch/Generation、角色槽数量不增长、World.Dispose只释放自己的战斗World；每个等待有超时并明确失败。
-- [ ] 运行PlayMode GREEN与完整会话回归，检查生成serializer和原生资源生命周期；分批提交已验证文件。
+- [x] 新增`Tests/PlayMode/NetworkCombatStateTests.cs`：真实UDP双Client取得9敌人+各自Player完整状态，owner/Epoch隔离、服务端模拟持续推进；先观察缺少复制的RED。
+- [x] 新增`CombatGhostPrefab.cs`统一创建State/GhostOwner后Convert；NetworkSession.Start在World建立后、Listen/Connect前调用。固定Name与Interpolated模式，字段Clamp/无浮点量化；不修改框架包。
+- [x] 新增`CombatServerSystem.cs`：Require配置/prefab/NetworkTime，握手后接纳；根据真实连接状态清理独立角色cleanup；逐batch Step空输入推进AI并更新ghost，所有者随复活Generation更新；OnDestroy释放自有DotsCombatWorld。
+- [x] 测试晚加入完整基线、断线移除、重连新Epoch/Generation、角色槽数量不增长、World.Dispose只释放自己的战斗World；每个等待有超时并明确失败。
+- [x] 运行PlayMode GREEN与完整会话回归，检查生成serializer和原生资源生命周期；分批提交已验证文件。
 
 ## 任务3：Player与证据
 
-- [ ] 运行时钟EditMode及完整PlayMode回归，独立审查生命周期/系统顺序/Native所有权；修复阻塞问题后复测。
-- [ ] 构建普通Windows IL2CPP并运行三独立进程会话smoke，核查新ghost路径的实际复制证据；普通Player服务端模式仍不等于Dedicated Server构建。
-- [ ] 更新本计划及`docs/development/network-combat-state-verification.md`，记录实际源码、XML/日志、构建及剩余接线。Git日期继续消费固定日程，不延长2026-10-23截止日。
+- [x] 运行时钟EditMode及完整PlayMode回归，复核生命周期/系统顺序/Native所有权；独立审查工具两次返回空任务而未执行，明确保留此限制。释放测试发现并修复角色判断问题，随后完整PlayMode43/43及Native复测。
+- [x] 构建普通Windows IL2CPP并运行三独立进程会话smoke，核查新ghost路径的实际复制证据；普通Player服务端模式仍不等于Dedicated Server构建。
+- [x] 更新本计划及`docs/development/network-combat-state-verification.md`，记录实际源码、XML/日志、构建及剩余接线。Git日期继续消费固定日程，不延长2026-10-23截止日。
 
 ```powershell
 rtk proxy pwsh -NoProfile -File Tools/Unity/Run-Tests.ps1 -Mode EditMode -Filter StarEra.Tests.CombatNetworkClockTests
@@ -45,4 +45,4 @@ rtk proxy pwsh -NoProfile -File Tools/Unity/Build-Windows.ps1 -Configuration Rel
 rtk proxy pwsh -NoProfile -File Tools/Unity/Run-NetworkSmoke.ps1 -TimeoutSeconds 60
 ```
 
-路径前缀均为Assets/StarEra/（Tools与docs除外）。本批API签名以已安装包源码和`.git/research/m3-runtime-ghost-api-20261026.md`核对；新的serializer、系统接线仍须实际运行验证。
+路径前缀均为Assets/StarEra/（Tools与docs除外）。本批API签名以已安装包源码和`.git/research/m3-runtime-ghost-api-20261026.md`核对；serializer和系统接线的实际运行结果见`docs/development/network-combat-state-verification.md`，不能扩展为输入/预测验收。

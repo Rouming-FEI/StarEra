@@ -10,6 +10,7 @@ namespace StarEra.Networking
     {
         private readonly World previousDefault;
         private bool disposed;
+        internal ulong InputSequence;
         public World World { get; }
         public ushort BoundPort { get; }
         public SessionStatus Status

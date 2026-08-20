@@ -19,7 +19,6 @@ namespace StarEra.Networking
     {
         private readonly NetworkSession session;
         private readonly List<NetworkActorSnapshot> scratch = new List<NetworkActorSnapshot>(64);
-        private ulong sequence;
         private bool disposed;
 
         public NetworkCombatClient(NetworkSession session)
@@ -55,7 +54,7 @@ namespace StarEra.Networking
         {
             const CommandButtons valid = CommandButtons.Attack | CommandButtons.Dodge | CommandButtons.Dash
                 | CommandButtons.Slash | CommandButtons.Respawn;
-            if (sequence == ulong.MaxValue || !math.all(math.isfinite(move)) || !math.all(math.isfinite(aim))
+            if (session.InputSequence == ulong.MaxValue || !math.all(math.isfinite(move)) || !math.all(math.isfinite(aim))
                 || math.any(math.abs(move) > 1) || math.any(math.abs(aim) > 1) || (buttons & ~valid) != 0
                 || !Read(scratch) || !TryConnection(out var status, out var connection)) return false;
             foreach (var actor in scratch)
@@ -66,7 +65,7 @@ namespace StarEra.Networking
                 manager.SetComponentData(message, new CombatInputRequest
                 {
                     SessionId = status.SessionId, Epoch = status.ConnectionEpoch, ActorId = actor.State.Id,
-                    Generation = actor.State.Generation, Sequence = ++sequence, ObservedTick = actor.Tick,
+                    Generation = actor.State.Generation, Sequence = ++session.InputSequence, ObservedTick = actor.Tick,
                     Move = move, Aim = aim, Buttons = buttons
                 });
                 manager.SetComponentData(message, new SendRpcCommandRequest { TargetConnection = connection });

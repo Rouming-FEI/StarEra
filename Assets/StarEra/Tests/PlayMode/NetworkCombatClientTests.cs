@@ -1,0 +1,56 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using NUnit.Framework;
+using StarEra.Networking;
+using StarEra.Simulation;
+using Unity.Mathematics;
+using UnityEngine.TestTools;
+
+namespace StarEra.Tests
+{
+    public class NetworkCombatClientTests
+    {
+        [UnityTest]
+        public IEnumerator FacadeReadsOwnPlayerSendsInputAndClearsAfterDisconnect()
+        {
+            bool background = UnityEngine.Application.runInBackground;
+            UnityEngine.Application.runInBackground = true;
+            try
+            {
+                using var server = NetworkSession.Start(NetworkLaunchOptions.Parse(new[] { "--server", "--port", "0" }));
+                using var client = NetworkSession.Start(NetworkLaunchOptions.Parse(new[] { "--connect", "127.0.0.1", "--port", server.BoundPort.ToString() }));
+                var facade = new NetworkCombatClient(client);
+                var actors = new List<NetworkActorSnapshot>();
+                var clock = Stopwatch.StartNew();
+                while ((!facade.Read(actors) || actors.Count != 10) && clock.Elapsed.TotalSeconds < 12) yield return null;
+                Assert.That(actors.Count, Is.EqualTo(10));
+                int locals = 0;
+                NetworkActorSnapshot local = default;
+                foreach (var actor in actors) if (actor.IsLocal) { locals++; local = actor; }
+                Assert.That(locals, Is.EqualTo(1));
+                Assert.That(local.State.Kind, Is.EqualTo(ActorKind.Player));
+                Assert.That(facade.TrySend(new float2(1, 0), new float2(1, 0), CommandButtons.None), Is.True);
+                bool moved = false;
+                while (!moved && clock.Elapsed.TotalSeconds < 12)
+                {
+                    facade.Read(actors);
+                    foreach (var actor in actors)
+                        if (actor.IsLocal && actor.State.Position.x > local.State.Position.x + 0.05f) moved = true;
+                    yield return null;
+                }
+                Assert.That(moved, Is.True);
+                client.RequestDisconnect();
+                while (client.Status.ActiveConnections != 0 && clock.Elapsed.TotalSeconds < 12) yield return null;
+                Assert.That(facade.Read(actors), Is.False);
+                Assert.That(actors, Is.Empty);
+                Assert.That(facade.TrySend(float2.zero, float2.zero, CommandButtons.Attack), Is.False);
+                client.Dispose();
+                Assert.DoesNotThrow(() => facade.Read(actors));
+                Assert.That(actors, Is.Empty);
+            }
+            finally { UnityEngine.Application.runInBackground = background; }
+        }
+    }
+}

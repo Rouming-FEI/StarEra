@@ -21,6 +21,9 @@ namespace StarEra.Networking
         private readonly CombatNetworkClock clock = new CombatNetworkClock();
         private readonly List<Entity> ghosts = new List<Entity>();
         private readonly Dictionary<int, CombatPlayerConnection> owners = new Dictionary<int, CombatPlayerConnection>();
+        private readonly Dictionary<int, CombatInputBuffer> inputs = new Dictionary<int, CombatInputBuffer>();
+        private readonly List<CombatCommand> commands = new List<CombatCommand>(32);
+        private int acceptedInputs, rejectedInputs;
 
         protected override void OnCreate()
         {
@@ -57,13 +60,20 @@ namespace StarEra.Networking
                         new float2(56 + index * 2, 74));
             }
             ReconcilePlayers();
+            ReceiveInputs();
             for (int step = 0; step < steps; step++)
-                combat.Step(combat.Tick + 1, Array.Empty<CombatCommand>());
+            {
+                commands.Clear();
+                foreach (var actor in combat.Actors)
+                    if (!actor.Retired && inputs.TryGetValue(actor.Id, out var input))
+                        commands.Add(input.Consume(actor, combat.Tick + 1));
+                combat.Step(combat.Tick + 1, commands);
+            }
             Publish();
             EntityManager.SetComponentData(status.GetSingletonEntity(), new CombatServerStatus
             {
                 Tick = combat.Tick, ActivePlayers = owners.Count, AllocatedSlots = combat.ActorCount,
-                GhostCount = CountGhosts()
+                GhostCount = CountGhosts(), AcceptedInputs = acceptedInputs, RejectedInputs = rejectedInputs
             });
         }
 
@@ -89,6 +99,7 @@ namespace StarEra.Networking
                     {
                         combat.RetireActor(actor.Id, actor.Generation);
                         owners.Remove(actor.Id);
+                        inputs.Remove(actor.Id);
                         EntityManager.RemoveComponent<CombatPlayerConnection>(connection);
                         continue;
                     }
@@ -109,6 +120,7 @@ namespace StarEra.Networking
                 };
                 EntityManager.AddComponentData(connection, owner);
                 owners.Add(id, owner);
+                inputs.Add(id, new CombatInputBuffer(sessions.GetSingleton<SessionStatus>().SessionId, owner.Epoch, combat.GetActor(id)));
             }
         }
 

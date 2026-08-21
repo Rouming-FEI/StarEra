@@ -41,6 +41,16 @@ namespace StarEra.Tests
                     yield return null;
                 }
                 Assert.That(moved, Is.True);
+                var anotherFacade = new NetworkCombatClient(client);
+                Assert.That(anotherFacade.TrySend(float2.zero, new float2(1, 0), CommandButtons.Attack), Is.True);
+                bool attacked = false;
+                while (!attacked && clock.Elapsed.TotalSeconds < 12)
+                {
+                    facade.Read(actors);
+                    foreach (var actor in actors) if (actor.IsLocal && actor.State.ActionSequence > 0) attacked = true;
+                    yield return null;
+                }
+                Assert.That(attacked, Is.True, "Input sequence belongs to the session across facade instances.");
                 client.RequestDisconnect();
                 while (client.Status.ActiveConnections != 0 && clock.Elapsed.TotalSeconds < 12) yield return null;
                 Assert.That(facade.Read(actors), Is.False);

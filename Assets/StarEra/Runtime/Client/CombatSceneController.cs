@@ -67,6 +67,8 @@ namespace StarEra.Client
                     Orbit.enabled = false;
                     if (NetworkEntry.Role == NetworkRole.Server) Orbit.gameObject.SetActive(false);
                 }
+                if (NetworkEntry.Role == NetworkRole.Client)
+                    gameObject.AddComponent<NetworkCombatController>().Initialize(this, NetworkEntry.Current.Session);
                 return;
             }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "--dots") >= 0) Backend = CombatBackend.Dots;

@@ -71,6 +71,54 @@ namespace StarEra.Tests
 
         private static NetworkSession Start(bool server, ushort port) => NetworkSession.Start(NetworkLaunchOptions.Parse(
             server ? new[] { "--server", "--port", "0" } : new[] { "--connect", "127.0.0.1", "--port", port.ToString() }));
+
+        [UnityTest]
+        public IEnumerator DisconnectDropsQueuedInputsAndOldLifeCannotControlReusedSlot()
+        {
+            using var server = Start(true, 0);
+            using var oldClient = Start(false, server.BoundPort);
+            yield return Wait(() => Owned(oldClient).State.Id > 0);
+            var old = Owned(oldClient);
+            for (ulong sequence = 1; sequence <= 8; sequence++)
+            {
+                var request = Input(oldClient, sequence);
+                request.Move = new float2(1, 0);
+                request.Buttons = CommandButtons.Attack;
+                Send(oldClient, request);
+            }
+            oldClient.RequestDisconnect();
+            yield return Wait(() => server.Status.ActiveConnections == 0);
+            using var rejoined = Start(false, server.BoundPort);
+            yield return Wait(() => Owned(rejoined).State.Id > 0);
+            var next = Owned(rejoined);
+            Assert.That(next.State.Id, Is.EqualTo(old.State.Id));
+            Assert.That(next.State.Generation, Is.GreaterThan(old.State.Generation));
+            var stale = Input(rejoined, 1);
+            stale.Epoch = old.OwnerEpoch;
+            stale.Generation = old.State.Generation;
+            stale.Move = new float2(1, 0);
+            stale.Buttons = CommandButtons.Attack;
+            Send(rejoined, stale);
+            yield return Wait(() => Owned(rejoined).SimulationTick > next.SimulationTick + 15);
+            Assert.That(Owned(rejoined).State.Position, Is.EqualTo(next.State.SpawnPosition));
+            Assert.That(Owned(rejoined).State.ActionSequence, Is.Zero);
+            var valid = Input(rejoined, 1);
+            valid.Move = new float2(1, 0);
+            Send(rejoined, valid);
+            yield return Wait(() => Owned(rejoined).State.Position.x > next.State.Position.x + 0.05f);
+        }
+
+        [UnityTest]
+        public IEnumerator ClientRejectsAndConsumesWrongDirectionInputRpc()
+        {
+            using var server = Start(true, 0);
+            using var client = Start(false, server.BoundPort);
+            yield return Wait(() => Owned(client).State.Id > 0);
+            Send(server, Input(client, 1));
+            yield return Wait(() => client.Status.ActiveConnections == 0 && server.Status.ActiveConnections == 0);
+            using var query = client.World.EntityManager.CreateEntityQuery(typeof(CombatInputRequest), typeof(ReceiveRpcCommandRequest));
+            Assert.That(query.IsEmptyIgnoreFilter, Is.True);
+        }
         private static CombatGhostState Owned(NetworkSession session)
         {
             if (session.Status.NetworkId == 0) return default;

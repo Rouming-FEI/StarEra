@@ -21,22 +21,22 @@
 
 ## 任务1：输入边界
 
-- [ ] 新增`Runtime/Networking/CombatInputRequest.cs`、`CombatInputBuffer.cs`及`Tests/EditMode/CombatInputBufferTests.cs`。先stub运行RED，再实现身份、序号、时效、容量、按键单次与移动超时、换代清理的GREEN。
-- [ ] Search实际调用方后在`CombatServerSystem`接收RPC，按SourceConnection绑定查buffer，受控tick消费；新增状态计数Accepted/Rejected，不让非法数据进入Step异常。
-- [ ] 新增`Tests/PlayMode/NetworkCombatInputTests.cs`，先真实UDP RED再GREEN：自己移动、伪造他人/旧代/非法数值不移动、技能只执行一次、断线队列不落到新生命。
-- [ ] 每1–2文件及meta及时提交，保留真实失败XML。
+- [x] 新增`Runtime/Networking/CombatInputRequest.cs`、`CombatInputBuffer.cs`及`Tests/EditMode/CombatInputBufferTests.cs`。先stub运行RED，再实现身份、序号、时效、容量、按键单次与移动超时、换代清理的GREEN。
+- [x] Search实际调用方后在`CombatServerSystem`接收RPC，按SourceConnection绑定查buffer，受控tick消费；新增状态计数Accepted/Rejected，不让非法数据进入Step异常。
+- [x] 新增`Tests/PlayMode/NetworkCombatInputTests.cs`，先真实UDP RED再GREEN：自己移动、伪造他人/旧代/非法数值不移动、技能只执行一次、断线队列不落到新生命。
+- [x] 每1–2文件及meta及时提交，保留真实失败XML。
 
 ## 任务2：在线客户端表现
 
-- [ ] 新增`NetworkCombatClient`只读session快照/发送意图接口，Client程序集不直接依赖Netcode；其发送入口从真实连接与自身ghost获取权限echo及递增序号。
-- [ ] 新增`Client/NetworkCombatController.cs`，CombatSceneController在线Client分支初始化它，保留离线禁用与Server隔离；复用Player/Enemy/Elite prefab、CombatInput、OrbitCamera。
-- [ ] `CombatHud`增加只读快照入口供在线controller调用，现有离线Controller序列化字段保持；更新测试覆盖动态视图/归属/断线、HUD与owner停用回收，不编写实现镜像测试。
-- [ ] 运行相关EditMode与完整PlayMode，修复真实问题；视图视觉/键鼠手感若无人工验证，明确限制。
+- [x] 新增`NetworkCombatClient`只读session快照/发送意图接口，Client程序集不直接依赖Netcode；其发送入口从真实连接与自身ghost获取权限echo及递增序号。
+- [x] 新增`Client/NetworkCombatController.cs`，CombatSceneController在线Client分支初始化它，保留离线禁用与Server隔离；复用Player/Enemy/Elite prefab、CombatInput、OrbitCamera。
+- [x] `CombatHud`增加只读快照入口供在线controller调用，现有离线Controller序列化字段保持；更新测试覆盖动态视图/归属/断线、HUD与owner停用回收，不编写实现镜像测试。
+- [x] 运行相关EditMode与完整PlayMode，修复真实问题；视图视觉/键鼠手感若无人工验证，明确限制。
 
 ## 任务3：实际Player闭环
 
-- [ ] 三进程smoke增加确定性输入/权威移动或动作证据，先拒绝缺少输入证明的旧日志，再构建普通Windows IL2CPP验证。Server仍不运行Lua，Client不裁决伤害。
-- [ ] 检查构建来源、Player日志、Git日期与工作区；更新`docs/development/network-input-verification.md`和本计划，独立审查能执行才记作通过。
+- [x] 三进程smoke增加确定性输入/权威移动或动作证据，先拒绝缺少输入证明的旧日志，再构建普通Windows IL2CPP验证。Server仍不运行Lua，Client不裁决伤害。
+- [x] 检查构建来源、Player日志、Git日期与工作区；更新`docs/development/network-input-verification.md`和本计划，独立审查能执行才记作通过。
 
 ```powershell
 rtk proxy pwsh -NoProfile -File Tools/Unity/Run-Tests.ps1 -Mode EditMode -Filter StarEra.Tests.CombatInputBufferTests

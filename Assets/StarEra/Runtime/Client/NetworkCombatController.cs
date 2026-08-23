@@ -28,6 +28,7 @@ namespace StarEra.Client
             client = new NetworkCombatClient(session);
             input = source.GetComponent<CombatInput>();
             input.enabled = true;
+            AutomaticInput = NetworkEntry.Current == null || !NetworkEntry.Current.Options.Smoke;
             if (source.Orbit != null) { source.Orbit.Input = input; source.Orbit.enabled = true; }
             if (source.Hud != null) { source.Hud.Controller = null; source.Hud.enabled = false; }
             int quality = System.Array.IndexOf(QualitySettings.names, "Balanced");

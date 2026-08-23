@@ -110,9 +110,10 @@ namespace StarEra.Simulation
                 actors[index] = result.Actor;
                 brains[index] = result.Brain;
                 if (result.Respawned) events.Add(new CombatEvent { Tick = Tick, Target = result.Actor.Id,
-                    Kind = CombatEventKind.Respawned });
+                    TargetGeneration = result.Actor.Generation, Kind = CombatEventKind.Respawned });
                 if (result.ActionStarted) events.Add(new CombatEvent { Tick = Tick, Source = result.Actor.Id,
-                    Target = result.Actor.Id, Kind = CombatEventKind.ActionStarted });
+                    Target = result.Actor.Id, SourceGeneration = result.Actor.Generation,
+                    TargetGeneration = result.Actor.Generation, Kind = CombatEventKind.ActionStarted });
             }
             RemoveExpiredHits();
             ResolveHits();
@@ -174,9 +175,11 @@ namespace StarEra.Simulation
                     hits.Add(key);
                     actors[targetIndex] = target;
                     events.Add(new CombatEvent { Tick = Tick, Source = source.Id, Target = target.Id,
+                        SourceGeneration = source.Generation, TargetGeneration = target.Generation,
                         Amount = applied, Kind = CombatEventKind.Hit });
                     if (target.Health == 0) events.Add(new CombatEvent { Tick = Tick, Source = source.Id,
-                        Target = target.Id, Kind = CombatEventKind.Died });
+                        Target = target.Id, SourceGeneration = source.Generation,
+                        TargetGeneration = target.Generation, Kind = CombatEventKind.Died });
                 }
             }
         }

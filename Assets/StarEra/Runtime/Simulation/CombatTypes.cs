@@ -59,6 +59,7 @@ namespace StarEra.Simulation
     {
         public ulong Tick;
         public int Source, Target, Amount;
+        public uint SourceGeneration, TargetGeneration;
         public CombatEventKind Kind;
     }
 

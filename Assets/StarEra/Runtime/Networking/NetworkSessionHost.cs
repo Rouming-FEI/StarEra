@@ -7,7 +7,7 @@ using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace StarEra.Networking
 {
-    public sealed class NetworkSessionHost : MonoBehaviour
+    public sealed partial class NetworkSessionHost : MonoBehaviour
     {
         public NetworkSession Session { get; private set; }
         public NetworkLaunchOptions Options { get; private set; }
@@ -51,12 +51,13 @@ namespace StarEra.Networking
                 }
                 if (!Options.Smoke) return;
                 if (!combatProved) CaptureCombatProof(state);
+                if (combatProved && !inputProved) DriveSmokeInput(state);
                 if (state.RejectedTotal != 0) { Finish(false, "rejected", state); return; }
                 if (watch.Elapsed.TotalSeconds >= Options.TimeoutSeconds) { Finish(false, "timeout", state); return; }
                 if (Options.Role == NetworkRole.Server)
                 {
                     if (state.JoinedTotal == 2 && state.LeftTotal == 2 && state.ActiveConnections == 0 && peakActive >= 2)
-                        Finish(combatProved, combatProved ? "two_clients_left" : "missing_combat_state", state);
+                        Finish(combatProved && inputProved, combatProved && inputProved ? "two_clients_left" : "missing_combat_input", state);
                     return;
                 }
                 if (state.JoinedTotal == 1 && joinedAt < 0) joinedAt = watch.Elapsed.TotalSeconds;
@@ -72,7 +73,7 @@ namespace StarEra.Networking
                     disconnectRequested = true;
                 }
                 if (disconnectRequested && state.LeftTotal == 1 && state.ActiveConnections == 0)
-                    Finish(combatProved, combatProved ? "client_left" : "missing_combat_state", state);
+                    Finish(combatProved && inputProved, combatProved && inputProved ? "client_left" : "missing_combat_input", state);
             }
             catch (Exception error)
             {

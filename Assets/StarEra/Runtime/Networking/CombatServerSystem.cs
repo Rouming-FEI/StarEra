@@ -61,6 +61,7 @@ namespace StarEra.Networking
             }
             ReconcilePlayers();
             ReceiveInputs();
+            ReceiveEventAcks();
             for (int step = 0; step < steps; step++)
             {
                 commands.Clear();
@@ -68,12 +69,16 @@ namespace StarEra.Networking
                     if (!actor.Retired && inputs.TryGetValue(actor.Id, out var input))
                         commands.Add(input.Consume(actor, combat.Tick + 1));
                 combat.Step(combat.Tick + 1, commands);
+                CaptureEvents();
             }
             Publish();
+            FlushEvents();
             EntityManager.SetComponentData(status.GetSingletonEntity(), new CombatServerStatus
             {
                 Tick = combat.Tick, ActivePlayers = owners.Count, AllocatedSlots = combat.ActorCount,
-                GhostCount = CountGhosts(), AcceptedInputs = acceptedInputs, RejectedInputs = rejectedInputs
+                GhostCount = CountGhosts(), AcceptedInputs = acceptedInputs, RejectedInputs = rejectedInputs,
+                SentEvents = sentEvents, AcknowledgedEvents = acknowledgedEvents,
+                PendingEvents = PendingEventCount(), EventDisconnects = eventDisconnects
             });
         }
 
@@ -100,6 +105,7 @@ namespace StarEra.Networking
                         combat.RetireActor(actor.Id, actor.Generation);
                         owners.Remove(actor.Id);
                         inputs.Remove(actor.Id);
+                        eventStreams.Remove(connection);
                         EntityManager.RemoveComponent<CombatPlayerConnection>(connection);
                         continue;
                     }
@@ -121,6 +127,7 @@ namespace StarEra.Networking
                 EntityManager.AddComponentData(connection, owner);
                 owners.Add(id, owner);
                 inputs.Add(id, new CombatInputBuffer(sessions.GetSingleton<SessionStatus>().SessionId, owner.Epoch, combat.GetActor(id)));
+                eventStreams.Add(connection, new CombatEventOutbox());
             }
         }
 

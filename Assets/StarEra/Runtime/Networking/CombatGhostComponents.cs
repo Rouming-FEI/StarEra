@@ -19,6 +19,7 @@ namespace StarEra.Networking
         public ulong Tick;
         public int ActivePlayers, AllocatedSlots, GhostCount;
         public int AcceptedInputs, RejectedInputs;
+        public int SentEvents, AcknowledgedEvents, PendingEvents, EventDisconnects;
     }
 
     internal struct CombatPlayerConnection : ICleanupComponentData

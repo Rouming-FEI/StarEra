@@ -84,9 +84,11 @@ namespace StarEra.Dots
                     if (Hits.Add(key)) HitKeys.AddNoResize(key);
                     States[targetIndex] = target;
                     Events.Add(new CombatEvent { Tick = Tick, Source = source.Id,
+                        SourceGeneration = source.Generation, TargetGeneration = target.Generation,
                         Target = target.Id, Amount = applied, Kind = CombatEventKind.Hit });
                     if (target.Health == 0)
                         Events.Add(new CombatEvent { Tick = Tick, Source = source.Id,
+                            SourceGeneration = source.Generation, TargetGeneration = target.Generation,
                             Target = target.Id, Kind = CombatEventKind.Died });
                 }
                 Reader.EndForEachIndex();
@@ -101,9 +103,10 @@ namespace StarEra.Dots
                 var result = Results[index];
                 if (result.Respawned)
                     Events.Add(new CombatEvent { Tick = Tick, Target = result.Actor.Id,
-                        Kind = CombatEventKind.Respawned });
+                        TargetGeneration = result.Actor.Generation, Kind = CombatEventKind.Respawned });
                 if (result.ActionStarted)
                     Events.Add(new CombatEvent { Tick = Tick, Source = result.Actor.Id,
+                        SourceGeneration = result.Actor.Generation, TargetGeneration = result.Actor.Generation,
                         Target = result.Actor.Id, Kind = CombatEventKind.ActionStarted });
             }
         }

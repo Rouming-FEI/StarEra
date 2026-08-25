@@ -74,6 +74,14 @@ namespace StarEra.Networking
             return false;
         }
 
+        public bool DrainEvents(List<CombatEventDelivery> destination)
+        {
+            if (destination == null) throw new ArgumentNullException(nameof(destination));
+            destination.Clear();
+            if (!TryConnection(out _, out _)) return false;
+            return session.World.GetExistingSystemManaged<CombatEventClientSystem>().Drain(destination);
+        }
+
         private bool TryConnection(out SessionStatus status, out Entity connection)
         {
             status = default;

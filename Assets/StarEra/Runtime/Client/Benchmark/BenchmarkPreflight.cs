@@ -185,7 +185,8 @@ namespace StarEra.Client.Benchmark
                 CombatEvent expected = reference.Events[i];
                 CombatEvent actual = dots.Events[i];
                 if (expected.Tick != actual.Tick || expected.Kind != actual.Kind ||
-                    expected.Source != actual.Source || expected.Target != actual.Target || expected.Amount != actual.Amount)
+                    expected.Source != actual.Source || expected.Target != actual.Target || expected.Amount != actual.Amount
+                    || expected.SourceGeneration != actual.SourceGeneration || expected.TargetGeneration != actual.TargetGeneration)
                     throw new InvalidOperationException($"Event order or value differs at tick {tick}, event {i}.");
                 if (expected.Kind == CombatEventKind.ActionStarted && expected.Source >= 1 && expected.Source <= 32)
                 {

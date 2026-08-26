@@ -78,7 +78,8 @@ namespace StarEra.Tests
                     var expected = reference.Events[index];
                     var actual = dots.Events[index];
                     if (expected.Tick != actual.Tick || expected.Source != actual.Source || expected.Target != actual.Target
-                        || expected.Amount != actual.Amount || expected.Kind != actual.Kind)
+                        || expected.Amount != actual.Amount || expected.Kind != actual.Kind
+                        || expected.SourceGeneration != actual.SourceGeneration || expected.TargetGeneration != actual.TargetGeneration)
                         Assert.Fail($"Event order/value differs at tick {tick}, event {index}.");
                     if (expected.Kind == CombatEventKind.ActionStarted)
                         actionCounts[(int)reference.GetActor(expected.Source).Action]++;

@@ -13,6 +13,9 @@ namespace StarEra.Client
         private readonly Dictionary<int, Binding> bindings = new Dictionary<int, Binding>();
         private readonly HashSet<int> present = new HashSet<int>();
         private readonly List<int> departed = new List<int>();
+        private readonly CombatEventPresentation eventPresentation = new CombatEventPresentation();
+        private readonly List<CombatEventDelivery> deliveries = new List<CombatEventDelivery>(64);
+        private readonly List<CombatEvent> feedbackEvents = new List<CombatEvent>(64);
         private NetworkCombatClient client;
         private CombatSceneController source;
         private CombatInput input;
@@ -87,6 +90,14 @@ namespace StarEra.Client
             departed.Clear();
             foreach (var pair in bindings) if (!present.Contains(pair.Key)) departed.Add(pair.Key);
             foreach (int id in departed) RemoveView(id);
+            ulong tick = 0;
+            foreach (var actor in snapshots) if (actor.Tick > tick) tick = actor.Tick;
+            if (client.DrainEvents(deliveries))
+                foreach (var value in deliveries) eventPresentation.Enqueue(value, tick);
+            eventPresentation.Collect(snapshots, tick, feedbackEvents);
+            foreach (var value in feedbackEvents)
+                if (bindings.TryGetValue(value.Target, out var target) && target.Generation == value.TargetGeneration)
+                    target.View.Receive(value);
             if (!HasPlayer)
             {
                 PlayerSnapshot = default;
@@ -111,6 +122,7 @@ namespace StarEra.Client
             bindings.Clear();
             HasPlayer = false;
             PlayerSnapshot = default;
+            eventPresentation.Clear();
             input?.Clear();
             if (source == null) return;
             if (source.Orbit != null) source.Orbit.Target = null;

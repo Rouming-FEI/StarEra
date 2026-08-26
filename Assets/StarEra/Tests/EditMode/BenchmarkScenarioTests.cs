@@ -294,7 +294,8 @@ namespace StarEra.Tests
                 var left = expected[index];
                 var right = actual[index];
                 if (left.Tick != right.Tick || left.Kind != right.Kind || left.Source != right.Source
-                    || left.Target != right.Target || left.Amount != right.Amount)
+                    || left.Target != right.Target || left.Amount != right.Amount
+                    || left.SourceGeneration != right.SourceGeneration || left.TargetGeneration != right.TargetGeneration)
                     Assert.Fail($"Event mismatch at tick {tick}, event {index}.");
             }
         }

@@ -38,7 +38,8 @@
 - 连接身份使用Server SessionId与单调ConnectionEpoch，NetworkId取自真实连接；这些都不能直接充当ActorId或恢复凭证。错向RPC必须消费并拒绝，同连接重复Join保持幂等；战斗接入另行建立所有权、Generation及退场槽位规则。
 - 模拟层已支持RetireActor(id, generation)和退场槽位复用：Actors/ActorCount/EntityCount仍包含已分配的退场槽，不压缩Id-1索引；复用推进Generation并重置状态，耗尽代次不回绕。DOTS有排队tick、Job或复制读者时不能修改槽位。网络接入必须从实际SourceConnection读取该连接的Epoch，不能使用服务端全局最新Epoch代替；角色分配、输入校验与断线撤权已接通。
 - M3权威状态子步骤已接通：Server独立DotsCombatWorld按60Hz网络batch逐tick推进，真实连接分配Player，断线通过独立cleanup退场；完整ActorState经Interpolated ghost送到Client，重连复用槽位并换Generation/Epoch。角色判断用world.IsServer()/IsClient()，WorldFlags含共享Live位，不能以非零按位结果判断。
-- M3输入/灰盒表现已接通：首个功能路径使用有界可靠RPC输入，服务端按真实连接和当前生命校验，队列8条、快照时效120tick、移动保留不足6tick，按键每条消费一次；客户端30Hz发送，Sequence由NetworkSession统一持有，不因重建门面重置。复活清旧代队列但序号不回退，断线撤销队列；视图按ActorId/Generation回收，不能把表现写回权威。已通过相关EditMode73项、完整PlayMode49项及普通IL2CPP三独立进程移动/普攻验证；人工画面/键鼠手感、关键事件交付、预测/校正、Catmull-Rom及Dedicated构建仍未验收，不标记完整M3。
+- M3输入/灰盒表现已接通：首个功能路径使用有界可靠RPC输入，服务端按真实连接和当前生命校验，队列8条、快照时效120tick、移动保留不足6tick，按键每条消费一次；客户端30Hz发送，Sequence由NetworkSession统一持有，不因重建门面重置。复活清旧代队列但序号不回退，断线撤销队列；视图按ActorId/Generation回收，不能把表现写回权威。已通过普通IL2CPP三独立进程移动/普攻验证；人工画面/键鼠手感、预测/校正、Catmull-Rom及Dedicated构建仍未验收，不标记完整M3。
+- M3事件子步骤已接通：事件在参考/DOTS产生时记录双方Generation，Server逐子tick收集，每连接Sequence配合SessionId/Epoch经可靠RPC交付并累计Ack。outbox/inbox容量512，发送窗口32；未确认超过600模拟tick或过载明确断开，不提供跨重连持久交付。表现保留最多128条、120tick，匹配目标生命与快照tick后交给视图，旧生命不影响新角色。2026-10-30完整EditMode485/485、PlayMode54/54及普通IL2CPP三独立进程事件/Ack闭环通过；Native直接覆盖动作事件，Hit/Died/Respawned由真实UDP PlayMode验证，弱网/容量仍未验收。
 - 引入依赖前检查平台、IL2CPP/AOT、许可、维护状态和打包可行性；不同时引入职责重叠的框架。
 - 公共接口或数据协议变更前搜索全部调用方，列出影响与兼容策略；外部输入必须做边界检查。
 

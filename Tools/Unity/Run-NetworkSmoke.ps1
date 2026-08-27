@@ -4,6 +4,16 @@ param(
     [string]$RunId = ('udp-' + (Get-Date -Format 'yyyyMMdd-HHmmss-ffff'))
 )
 $ErrorActionPreference = 'Stop'
+function Read-NetworkEventProof([string]$Text, [string]$Role, [string]$SessionId, [string]$Epoch) {
+    $taskMatch = [regex]::Match($Text, '\[StarEra.Network\] EVENTS passed=True role=' + $Role +
+        ' received=(\d+) pending=(\d+) last=(\d+) session=(\d+) epoch=(\d+)')
+    if (-not $taskMatch.Success -or [int]$taskMatch.Groups[1].Value -lt 2 -or
+        [int]$taskMatch.Groups[2].Value -ne 0 -or [ulong]$taskMatch.Groups[3].Value -eq 0 -or
+        $taskMatch.Groups[4].Value -cne $SessionId -or $taskMatch.Groups[5].Value -cne $Epoch) {
+        throw "Missing reliable event delivery or acknowledgement proof for $Role."
+    }
+    return [ordered]@{ received=[int]$taskMatch.Groups[1].Value; pending=0; last=$taskMatch.Groups[3].Value }
+}
 function Read-NetworkInputProof([string]$Text, [string]$Role, [string]$SessionId, [string]$Epoch) {
     $taskMatch = [regex]::Match($Text, '\[StarEra.Network\] INPUT passed=True role=' + $Role +
         ' actorId=(\d+) sequence=(\d+) session=(\d+) epoch=(\d+)')
@@ -124,6 +134,7 @@ foreach ($taskParticipant in $taskPlayers) {
         }
         $taskServerCombat = Read-NetworkCombatProof $taskText 'Server' $taskSessionId '0'
         $taskServerInput = Read-NetworkInputProof $taskText 'Server' $taskSessionId '0'
+        $taskServerEvents = Read-NetworkEventProof $taskText 'Server' $taskSessionId '0'
         continue
     }
     $taskClientReady = [regex]::Match($taskText,
@@ -145,6 +156,7 @@ foreach ($taskParticipant in $taskPlayers) {
         sessionId=$taskClientSession; connectionEpoch=$taskEpoch; log=$taskParticipant.log
         combat=(Read-NetworkCombatProof $taskText 'Client' $taskSessionId $taskEpoch)
         input=(Read-NetworkInputProof $taskText 'Client' $taskSessionId $taskEpoch)
+        events=(Read-NetworkEventProof $taskText 'Client' $taskSessionId $taskEpoch)
     }
 }
 if ($taskClientProofs.Count -ne 2) { throw 'Exactly two independent clients are required.' }
@@ -155,7 +167,8 @@ Write-BenchmarkJsonNew (Join-Path $taskOutput 'runner-validation.json') ([ordere
     serverProcessId=$taskServer.process.Id; sessionId=$taskSessionId; port=$taskPort
     serverCombat=$taskServerCombat
     serverInput=$taskServerInput
+    serverEvents=$taskServerEvents
     clients=$taskClientProofs; elapsedSeconds=$taskWatch.Elapsed.TotalSeconds
-    scope='Three ordinary Windows IL2CPP processes, full Client Worlds, headless UDP with authoritative actor replication and movement/action input; not Dedicated Server, prediction, visual or performance validation.'
+    scope='Three ordinary Windows IL2CPP processes, full Client Worlds, headless UDP with actor replication, movement/action input and reliable event delivery/acknowledgement; not Dedicated Server, prediction, visual or performance validation.'
 })
 Write-Output "Native UDP smoke: PASS; participants=3; joined=2; left=2; output=$taskOutput"

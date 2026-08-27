@@ -20,20 +20,20 @@
 
 ## 任务1：模拟生命字段
 
-- [ ] CombatTypes新增字段，新增`Tests/EditMode/CombatEventLifetimeTests.cs`先跑RED；参考与DOTS同时补齐事件产生字段，覆盖换代后的命中、死亡与复活。
-- [ ] 回放/benchmark事件比较加入生命字段；相关边界与生命周期测试GREEN，每1–2个文件及时提交，meta成对。
+- [x] CombatTypes新增字段，新增`Tests/EditMode/CombatEventLifetimeTests.cs`先跑RED；参考与DOTS同时补齐事件产生字段，覆盖换代后的命中、死亡与复活。
+- [x] 回放/benchmark事件比较加入生命字段；相关边界与生命周期测试GREEN，每1–2个文件及时提交，meta成对。
 
 ## 任务2：有界可靠流
 
-- [ ] 新增Networking下`CombatEventProtocol.cs`、`CombatEventOutbox.cs`、`CombatEventInbox.cs`及EditMode行为测试。先stub RED再GREEN：序号/累计Ack、容量、重复、缺号、身份、未确认超时，不依赖Unity网络mock。
-- [ ] Server partial在Reconcile分配/撤销outbox，逐Step收集，处理实际连接Ack并限额Flush；Client系统消费实际RPC，接纳后Ack，断线清理；NetworkCombatClient提供消费接口。
-- [ ] 真实UDP测试RED/GREEN：双Client同一攻击事件各交付一次，Ack清空backlog、伪造Ack不清别人、断线/重连清旧流及错向RPC。
+- [x] 新增Networking下`CombatEventProtocol.cs`、`CombatEventOutbox.cs`、`CombatEventInbox.cs`及EditMode行为测试。先stub RED再GREEN：序号/累计Ack、容量、重复、缺号、身份、未确认超时，不依赖Unity网络mock。
+- [x] Server partial在Reconcile分配/撤销outbox，逐Step收集，处理实际连接Ack并限额Flush；Client系统消费实际RPC，接纳后Ack，断线清理；NetworkCombatClient提供消费接口。
+- [x] 真实UDP测试RED/GREEN：双Client同一攻击事件各交付一次，Ack清空backlog、伪造Ack不清别人、断线/重连清旧流及错向RPC。
 
 ## 任务3：表现与Player
 
-- [ ] 在线controller排队生命周期事件，按快照tick/Generation交给ActorView；自动化验证重复/旧代不影响新角色、未来事件等待有界。
-- [ ] 完整PlayMode与相关EditMode回归；三进程smoke新增事件接收与Ack证明，旧日志先拒绝，再实际IL2CPP构建运行。
-- [ ] 更新`docs/development/network-events-verification.md`、本计划与AGENTS，明确实际测试、原生构建来源及剩余预测/弱网/容量范围；不把独立审查工具失败算通过。
+- [x] 在线controller排队生命周期事件，按快照tick/Generation交给ActorView；自动化验证重复/旧代不影响新角色、未来事件等待有界。
+- [x] 完整PlayMode与相关EditMode回归；三进程smoke新增事件接收与Ack证明，旧日志先拒绝，再实际IL2CPP构建运行。
+- [x] 更新`docs/development/network-events-verification.md`、本计划与AGENTS，明确实际测试、原生构建来源及剩余预测/弱网/容量范围；不把独立审查工具失败算通过。
 
 ```powershell
 rtk proxy pwsh -NoProfile -File Tools/Unity/Run-Tests.ps1 -Mode EditMode -Filter StarEra.Tests.CombatEventLifetimeTests

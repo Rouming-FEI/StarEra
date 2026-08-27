@@ -52,12 +52,14 @@ namespace StarEra.Networking
                 if (!Options.Smoke) return;
                 if (!combatProved) CaptureCombatProof(state);
                 if (combatProved && !inputProved) DriveSmokeInput(state);
+                if (inputProved && !eventsProved) CaptureSmokeEvents(state);
                 if (state.RejectedTotal != 0) { Finish(false, "rejected", state); return; }
                 if (watch.Elapsed.TotalSeconds >= Options.TimeoutSeconds) { Finish(false, "timeout", state); return; }
                 if (Options.Role == NetworkRole.Server)
                 {
                     if (state.JoinedTotal == 2 && state.LeftTotal == 2 && state.ActiveConnections == 0 && peakActive >= 2)
-                        Finish(combatProved && inputProved, combatProved && inputProved ? "two_clients_left" : "missing_combat_input", state);
+                        Finish(combatProved && inputProved && eventsProved,
+                            combatProved && inputProved && eventsProved ? "two_clients_left" : "missing_combat_events", state);
                     return;
                 }
                 if (state.JoinedTotal == 1 && joinedAt < 0) joinedAt = watch.Elapsed.TotalSeconds;
@@ -73,7 +75,8 @@ namespace StarEra.Networking
                     disconnectRequested = true;
                 }
                 if (disconnectRequested && state.LeftTotal == 1 && state.ActiveConnections == 0)
-                    Finish(combatProved && inputProved, combatProved && inputProved ? "client_left" : "missing_combat_input", state);
+                    Finish(combatProved && inputProved && eventsProved,
+                        combatProved && inputProved && eventsProved ? "client_left" : "missing_combat_events", state);
             }
             catch (Exception error)
             {

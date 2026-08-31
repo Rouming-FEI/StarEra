@@ -4,6 +4,21 @@ param(
     [string]$RunId = ('udp-' + (Get-Date -Format 'yyyyMMdd-HHmmss-ffff'))
 )
 $ErrorActionPreference = 'Stop'
+function Read-NetworkSmoothingProof([string]$Text, [string]$SessionId, [string]$Epoch) {
+    $taskMatch = [regex]::Match($Text, '\[StarEra.Network\] SMOOTHING passed=True remotePlayers=(\d+) enemies=(\d+)' +
+        ' samples=(\d+) catmull=(\d+) linear=(\d+) held=(\d+) extrapolated=(\d+) discontinuities=(\d+) rejected=(\d+)' +
+        ' tick=(\d+) session=(\d+) epoch=(\d+)')
+    if (-not $taskMatch.Success -or [int]$taskMatch.Groups[1].Value -lt 1 -or
+        [int]$taskMatch.Groups[2].Value -lt 1 -or [int]$taskMatch.Groups[3].Value -lt 4 -or
+        [int]$taskMatch.Groups[3].Value -gt 64 -or [int]$taskMatch.Groups[4].Value -lt 1 -or
+        [uint]$taskMatch.Groups[10].Value -eq 0 -or $taskMatch.Groups[11].Value -cne $SessionId -or
+        $taskMatch.Groups[12].Value -cne $Epoch) { throw 'Missing timestamped remote smoothing proof.' }
+    return [ordered]@{ remotePlayers=[int]$taskMatch.Groups[1].Value; enemies=[int]$taskMatch.Groups[2].Value
+        samples=[int]$taskMatch.Groups[3].Value; catmull=[int]$taskMatch.Groups[4].Value
+        linear=[int]$taskMatch.Groups[5].Value; held=[int]$taskMatch.Groups[6].Value
+        extrapolated=[int]$taskMatch.Groups[7].Value; discontinuities=[int]$taskMatch.Groups[8].Value
+        rejected=[int]$taskMatch.Groups[9].Value; tick=$taskMatch.Groups[10].Value }
+}
 function Read-NetworkEventProof([string]$Text, [string]$Role, [string]$SessionId, [string]$Epoch) {
     $taskMatch = [regex]::Match($Text, '\[StarEra.Network\] EVENTS passed=True role=' + $Role +
         ' received=(\d+) pending=(\d+) last=(\d+) session=(\d+) epoch=(\d+)')
@@ -157,6 +172,7 @@ foreach ($taskParticipant in $taskPlayers) {
         combat=(Read-NetworkCombatProof $taskText 'Client' $taskSessionId $taskEpoch)
         input=(Read-NetworkInputProof $taskText 'Client' $taskSessionId $taskEpoch)
         events=(Read-NetworkEventProof $taskText 'Client' $taskSessionId $taskEpoch)
+        smoothing=(Read-NetworkSmoothingProof $taskText $taskSessionId $taskEpoch)
     }
 }
 if ($taskClientProofs.Count -ne 2) { throw 'Exactly two independent clients are required.' }
@@ -169,6 +185,6 @@ Write-BenchmarkJsonNew (Join-Path $taskOutput 'runner-validation.json') ([ordere
     serverInput=$taskServerInput
     serverEvents=$taskServerEvents
     clients=$taskClientProofs; elapsedSeconds=$taskWatch.Elapsed.TotalSeconds
-    scope='Three ordinary Windows IL2CPP processes, full Client Worlds, headless UDP with actor replication, movement/action input and reliable event delivery/acknowledgement; not Dedicated Server, prediction, visual or performance validation.'
+    scope='Three ordinary Windows IL2CPP processes, full Client Worlds, headless UDP with actor replication, movement/action input, reliable events and timestamped remote smoothing; not Dedicated Server, prediction, weak-network visual or performance validation.'
 })
 Write-Output "Native UDP smoke: PASS; participants=3; joined=2; left=2; output=$taskOutput"

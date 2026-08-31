@@ -76,7 +76,13 @@ namespace StarEra.Client
                     bindings[actor.State.Id] = binding;
                     ownedViews.Add(view);
                 }
-                binding.View.Apply(actor.State, actor.Tick, 1);
+                var visual = actor.State;
+                if (!actor.IsLocal && actor.Presentation.IsValid)
+                {
+                    visual.Position = visual.PreviousPosition = actor.Presentation.Position;
+                    visual.Forward = actor.Presentation.Forward;
+                }
+                binding.View.Apply(visual, actor.Tick, 1);
                 if (!actor.IsLocal) continue;
                 HasPlayer = true;
                 PlayerSnapshot = actor.State;

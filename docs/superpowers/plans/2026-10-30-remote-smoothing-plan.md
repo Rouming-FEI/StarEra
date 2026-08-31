@@ -21,19 +21,21 @@
 
 ## 任务1：时间算法
 
-- [ ] 新增Simulation/RemotePoseInterpolation.cs与EditMode/RemotePoseInterpolationTests.cs；先stub RED，再实现不等间距端点/恒速、过冲、缺样、有限外推、角度、生命/位置不连续、重复时间拒绝、非有限数据及样本上限的GREEN。
-- [ ] 每1–2个文件逻辑变更及时提交，Unity生成meta一起提交。
+- [x] 新增Simulation/RemotePoseInterpolation.cs与EditMode/RemotePoseInterpolationTests.cs；先stub RED，再实现不等间距端点/恒速、过冲、缺样、有限外推、角度、生命/位置不连续、重复时间拒绝、非有限数据及样本上限的GREEN。
+- [x] 每1–2个文件逻辑变更及时提交，Unity生成meta一起提交。
 
 ## 任务2：版本适配与真实历史
 
-- [ ] 新增Networking/Netcode143SnapshotHistory.cs集中槽头边界/回绕；纯槽头测试RED/GREEN后，新增RemoteSmoothingSystem在Presentation读取真实CombatGhostState历史，形成独立姿态及统计。
-- [ ] PlayMode真实UDP测试先RED再GREEN：接收移动的远端Player/AI历史、有限输出/四点或降级、不得平滑本地Player、输入/权威值保持，断线和生命变化不沿用旧缓存。
-- [ ] 在NetworkCombatClient快照加入独立表现姿态；NetworkCombatController只将远端姿态复制到临时视觉State后Apply，输入、HUD和事件仍用原State。运行在线场景及完整PlayMode回归。
+- [x] 新增Networking/Netcode143SnapshotHistory.cs集中槽头边界/回绕；纯槽头测试RED/GREEN后，新增RemoteSmoothingSystem在Presentation读取真实CombatGhostState历史，形成独立姿态及统计。
+- [x] PlayMode真实UDP测试先RED再GREEN：接收移动的远端Player/AI历史、有限输出/四点或降级、不得平滑本地Player、输入/权威值保持，断线和生命变化不沿用旧缓存。
+- [x] 在NetworkCombatClient快照加入独立表现姿态；NetworkCombatController只将远端姿态复制到临时视觉State后Apply，输入、HUD和事件仍用原State。运行在线场景及完整PlayMode回归。
 
 ## 任务3：Player与证据
 
-- [ ] 三进程smoke增加远端历史解码/平滑计数证明，旧日志先拒绝，再实际构建IL2CPP、运行UDP。弱网丢包/抖动的视觉改善仍为后续对照验收，不能用本批普通网络证明替代。
-- [ ] 运行相关EditMode，核对实际包/源码、Native所有权、原生构建来源和工作区；写docs/development/remote-smoothing-verification.md、更新本计划与AGENTS。独立审查只有实际执行才记通过。
+- [x] 三进程smoke增加远端历史解码/平滑计数证明，旧日志先拒绝，再实际构建IL2CPP、运行UDP。弱网丢包/抖动的视觉改善仍为后续对照验收，不能用本批普通网络证明替代。
+- [x] 运行相关EditMode，核对实际包/源码、Native所有权、原生构建来源和工作区；写docs/development/remote-smoothing-verification.md、更新本计划与AGENTS。独立审查只有实际执行才记通过。
+
+2026-10-30验证：完整EditMode515/515、完整PlayMode55/55，后补断线重入相关2/2；普通Release IL2CPP构建及真实UDP三进程通过。独立审查工具未有效执行，不计通过。原始证据、构建来源与限制见上述verification文档。
 
 ```powershell
 rtk proxy pwsh -NoProfile -File Tools/Unity/Run-Tests.ps1 -Mode EditMode -Filter "StarEra.Tests.RemotePoseInterpolationTests;StarEra.Tests.Netcode143HistoryTests"

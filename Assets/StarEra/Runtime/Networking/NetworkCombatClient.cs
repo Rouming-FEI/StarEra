@@ -13,6 +13,7 @@ namespace StarEra.Networking
         public ActorState State;
         public ulong Tick;
         public bool IsLocal;
+        public RemotePose Presentation;
     }
 
     public sealed class NetworkCombatClient
@@ -34,17 +35,22 @@ namespace StarEra.Networking
             if (!TryConnection(out var status, out _)) return false;
             var manager = session.World.EntityManager;
             using var query = manager.CreateEntityQuery(typeof(CombatGhostState), typeof(GhostOwner));
+            using var entities = query.ToEntityArray(Allocator.Temp);
             using var actors = query.ToComponentDataArray<CombatGhostState>(Allocator.Temp);
             using var owners = query.ToComponentDataArray<GhostOwner>(Allocator.Temp);
+            var smoothing = session.World.GetExistingSystemManaged<RemoteSmoothingSystem>();
             for (int index = 0; index < actors.Length; index++)
             {
                 var actor = actors[index];
                 if (actor.State.Id <= 0 || actor.State.Retired || actor.State.Generation == 0
                     || actor.SessionId != status.SessionId || actor.SimulationTick == 0) continue;
+                bool local = owners[index].NetworkId == status.NetworkId && actor.OwnerEpoch == status.ConnectionEpoch;
+                RemotePose pose = default;
+                if (!local && smoothing != null) smoothing.TryGetPose(entities[index], actor.State.Id, actor.State.Generation, out pose);
                 destination.Add(new NetworkActorSnapshot
                 {
                     State = actor.State, Tick = actor.SimulationTick,
-                    IsLocal = owners[index].NetworkId == status.NetworkId && actor.OwnerEpoch == status.ConnectionEpoch
+                    IsLocal = local, Presentation = pose
                 });
             }
             return true;

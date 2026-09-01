@@ -112,6 +112,71 @@ namespace StarEra.Tests
             Assert.That(buffer.TryEnqueue(Request(2), actor, 101), Is.False);
         }
 
+        [Test]
+        public void AcknowledgementUsesConsumptionTickAndDoesNotAdvanceForHeldMovement()
+        {
+            Assert.That(buffer.TryEnqueue(Request(1), actor, 100), Is.True);
+            AssertAcknowledgement(0, 0);
+            buffer.Consume(actor, 101);
+            AssertAcknowledgement(1, 101);
+            buffer.Consume(actor, 102);
+            AssertAcknowledgement(1, 101);
+            buffer.Consume(actor, 106);
+            AssertAcknowledgement(1, 101);
+        }
+
+        [Test]
+        public void BatchedInputsEachConfirmTheirActualSimulationTick()
+        {
+            for (ulong sequence = 1; sequence <= 8; sequence++)
+                Assert.That(buffer.TryEnqueue(Request(sequence), actor, 100), Is.True);
+            for (ulong sequence = 1; sequence <= 8; sequence++)
+            {
+                buffer.Consume(actor, 100 + sequence);
+                AssertAcknowledgement(sequence, 100 + sequence);
+            }
+        }
+
+        [Test]
+        public void RejectedOrExpiredInputsNeverClaimConsumption()
+        {
+            buffer.TryEnqueue(Request(1), actor, 100);
+            buffer.Consume(actor, 101);
+            var invalid = Request(3, 101);
+            invalid.Generation++;
+            Assert.That(buffer.TryEnqueue(invalid, actor, 101), Is.False);
+            buffer.TryEnqueue(Request(2, 101), actor, 101);
+            buffer.Consume(actor, 222);
+            AssertAcknowledgement(1, 101);
+            Assert.That(buffer.TryEnqueue(Request(3, 222), actor, 222), Is.True);
+            buffer.Consume(actor, 223);
+            AssertAcknowledgement(3, 223);
+        }
+
+        [TestCase(true)] [TestCase(false)]
+        public void ReadingAfterLifeChangeClearsConfirmationBeforeTheNextConsumption(bool retired)
+        {
+            buffer.TryEnqueue(Request(1), actor, 100);
+            buffer.Consume(actor, 101);
+            if (retired) actor.Retired = true; else actor.Generation++;
+            AssertAcknowledgement(0, 0);
+            if (retired) return;
+            var request = Request(1, 102);
+            request.Generation = actor.Generation;
+            Assert.That(buffer.TryEnqueue(request, actor, 102), Is.False, "Life changes must not rewind the connection sequence.");
+            request.Sequence = 2;
+            Assert.That(buffer.TryEnqueue(request, actor, 102), Is.True);
+            buffer.Consume(actor, 103);
+            AssertAcknowledgement(2, 103);
+        }
+
+        private void AssertAcknowledgement(ulong sequence, ulong tick)
+        {
+            buffer.ReadAcknowledgement(actor, out var actualSequence, out var actualTick);
+            Assert.That(actualSequence, Is.EqualTo(sequence));
+            Assert.That(actualTick, Is.EqualTo(tick));
+        }
+
         private static CombatInputRequest Request(ulong sequence, ulong observed = 100) => new CombatInputRequest
         {
             SessionId = 77, Epoch = 9, ActorId = 10, Generation = 1, Sequence = sequence,

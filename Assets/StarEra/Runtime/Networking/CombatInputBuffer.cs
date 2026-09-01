@@ -11,7 +11,7 @@ namespace StarEra.Networking
         private readonly ulong sessionId, epoch;
         private readonly int actorId;
         private uint generation;
-        private ulong highWater, movementReceived;
+        private ulong highWater, movementReceived, consumedTick;
         private float2 move, aim;
         private readonly Queue<Pending> pending = new Queue<Pending>(8);
         private struct Pending { public CombatInputRequest Value; public ulong Received; }
@@ -55,11 +55,19 @@ namespace StarEra.Networking
                 movementReceived = next.Received;
                 command.Buttons = next.Value.Buttons;
                 LastConsumedSequence = next.Value.Sequence;
+                consumedTick = tick;
                 break;
             }
             if (tick >= movementReceived && tick - movementReceived < 6) command.Move = move;
             command.Aim = aim;
             return command;
+        }
+
+        public void ReadAcknowledgement(ActorState actor, out ulong sequence, out ulong tick)
+        {
+            RefreshLife(actor);
+            sequence = LastConsumedSequence;
+            tick = consumedTick;
         }
 
         private bool RefreshLife(ActorState actor)
@@ -71,6 +79,7 @@ namespace StarEra.Networking
                 move = aim = float2.zero;
                 movementReceived = 0;
                 LastConsumedSequence = 0;
+                consumedTick = 0;
                 generation = actor.Generation;
             }
             return valid;

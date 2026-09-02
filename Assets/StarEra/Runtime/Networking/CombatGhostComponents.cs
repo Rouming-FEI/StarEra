@@ -10,6 +10,8 @@ namespace StarEra.Networking
         [GhostField] public ulong SimulationTick;
         [GhostField] public ulong SessionId;
         [GhostField] public ulong OwnerEpoch;
+        [GhostField] public ulong LastInputSequence;
+        [GhostField] public ulong LastInputTick;
     }
 
     internal struct CombatGhostPrefab : IComponentData { public Entity Value; }

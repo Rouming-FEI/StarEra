@@ -15,7 +15,7 @@ namespace StarEra.Networking
             var prefab = manager.CreateEntity(typeof(CombatGhostState), typeof(GhostOwner));
             GhostPrefabCreation.ConvertToGhostPrefab(manager, prefab, new GhostPrefabCreation.Config
             {
-                Name = new FixedString64Bytes("StarEra.CombatActor.v1"), Importance = 1, MaxSendRate = 60,
+                Name = new FixedString64Bytes("StarEra.CombatActor.v2"), Importance = 1, MaxSendRate = 60,
                 SupportedGhostModes = GhostModeMask.Interpolated, DefaultGhostMode = GhostMode.Interpolated,
                 OptimizationMode = GhostOptimizationMode.Dynamic
             });

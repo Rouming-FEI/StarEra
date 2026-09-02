@@ -151,9 +151,13 @@ namespace StarEra.Networking
                 if (ghost == Entity.Null || !EntityManager.Exists(ghost))
                     ghosts[index] = ghost = EntityManager.Instantiate(template);
                 owners.TryGetValue(actor.Id, out var owner);
+                ulong inputSequence = 0, inputTick = 0;
+                if (inputs.TryGetValue(actor.Id, out var input))
+                    input.ReadAcknowledgement(actor, out inputSequence, out inputTick);
                 EntityManager.SetComponentData(ghost, new CombatGhostState
                 {
-                    State = actor, SimulationTick = combat.Tick, SessionId = sessionId, OwnerEpoch = owner.Epoch
+                    State = actor, SimulationTick = combat.Tick, SessionId = sessionId, OwnerEpoch = owner.Epoch,
+                    LastInputSequence = inputSequence, LastInputTick = inputTick
                 });
                 EntityManager.SetComponentData(ghost, new GhostOwner { NetworkId = owner.NetworkId });
             }

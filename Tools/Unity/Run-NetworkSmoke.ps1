@@ -30,12 +30,26 @@ function Read-NetworkEventProof([string]$Text, [string]$Role, [string]$SessionId
     return [ordered]@{ received=[int]$taskMatch.Groups[1].Value; pending=0; last=$taskMatch.Groups[3].Value }
 }
 function Read-NetworkInputProof([string]$Text, [string]$Role, [string]$SessionId, [string]$Epoch) {
+    $taskReceipt = if ($Role -eq 'Client') { ' ack=(\d+) consumedTick=(\d+) snapshotTick=(\d+)' } else { '' }
     $taskMatch = [regex]::Match($Text, '\[StarEra.Network\] INPUT passed=True role=' + $Role +
-        ' actorId=(\d+) sequence=(\d+) session=(\d+) epoch=(\d+)')
+        ' actorId=(\d+) sequence=(\d+) session=(\d+) epoch=(\d+)' + $taskReceipt)
     if (-not $taskMatch.Success -or [ulong]$taskMatch.Groups[2].Value -eq 0 -or
         $taskMatch.Groups[3].Value -cne $SessionId -or $taskMatch.Groups[4].Value -cne $Epoch -or
         ($Role -eq 'Client' -and [int]$taskMatch.Groups[1].Value -le 0)) { throw "Missing input execution proof for $Role." }
-    return [ordered]@{ actorId=[int]$taskMatch.Groups[1].Value; sequence=$taskMatch.Groups[2].Value }
+    $taskResult = [ordered]@{ actorId=[int]$taskMatch.Groups[1].Value; sequence=$taskMatch.Groups[2].Value }
+    if ($Role -eq 'Client') {
+        $taskAck = [ulong]$taskMatch.Groups[5].Value
+        $taskConsumed = [ulong]$taskMatch.Groups[6].Value
+        $taskSnapshot = [ulong]$taskMatch.Groups[7].Value
+        if ($taskAck -eq 0 -or $taskAck -gt [ulong]$taskMatch.Groups[2].Value -or
+            $taskConsumed -eq 0 -or $taskConsumed -gt $taskSnapshot) {
+            throw 'Client input acknowledgement sequence or simulation tick is invalid.'
+        }
+        $taskResult.ack = $taskMatch.Groups[5].Value
+        $taskResult.consumedTick = $taskMatch.Groups[6].Value
+        $taskResult.snapshotTick = $taskMatch.Groups[7].Value
+    }
+    return $taskResult
 }
 function Read-NetworkCombatProof([string]$Text, [string]$Role, [string]$SessionId, [string]$Epoch) {
     $taskMatch = [regex]::Match($Text, '\[StarEra.Network\] COMBAT passed=True role=' + $Role +
@@ -185,6 +199,6 @@ Write-BenchmarkJsonNew (Join-Path $taskOutput 'runner-validation.json') ([ordere
     serverInput=$taskServerInput
     serverEvents=$taskServerEvents
     clients=$taskClientProofs; elapsedSeconds=$taskWatch.Elapsed.TotalSeconds
-    scope='Three ordinary Windows IL2CPP processes, full Client Worlds, headless UDP with actor replication, movement/action input, reliable events and timestamped remote smoothing; not Dedicated Server, prediction, weak-network visual or performance validation.'
+    scope='Three ordinary Windows IL2CPP processes, full Client Worlds, headless UDP with actor replication, movement/action input and consumption acknowledgements, reliable events and timestamped remote smoothing; not Dedicated Server, prediction, weak-network visual or performance validation.'
 })
 Write-Output "Native UDP smoke: PASS; participants=3; joined=2; left=2; output=$taskOutput"

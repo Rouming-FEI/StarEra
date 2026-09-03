@@ -19,22 +19,22 @@
 
 ## 任务1：确认的消费与生命期规则
 
-- [ ] CombatInputBuffer增加`ReadAcknowledgement(ActorState actor, out ulong sequence, out ulong tick)`，先以零值stub配合EditMode RED。
-- [ ] 在Consume实际取出有效输入时保存tick；读取先RefreshLife，清生命时连同tick归零。示例：Enqueue(seq1,100)读0/0，Consume(101)读1/101，Consume(102)仍读1/101；Generation++后不必再Consume就读0/0。
-- [ ] 覆盖接收不确认、批量逐tick、过期不确认、拒绝不确认、移动保持、退休/换代及highWater保留。运行相关EditMode GREEN，每1–2文件提交。
+- [x] CombatInputBuffer增加`ReadAcknowledgement(ActorState actor, out ulong sequence, out ulong tick)`，先以零值stub配合EditMode RED。
+- [x] 在Consume实际取出有效输入时保存tick；读取先RefreshLife，清生命时连同tick归零。示例：Enqueue(seq1,100)读0/0，Consume(101)读1/101，Consume(102)仍读1/101；Generation++后不必再Consume就读0/0。
+- [x] 覆盖接收不确认、批量逐tick、过期不确认、拒绝不确认、移动保持、退休/换代及highWater保留。运行相关EditMode GREEN，每1–2文件提交。
 
 ## 任务2：同快照复制与Client消费者
 
-- [ ] Ghost添加两个`[GhostField] public ulong LastInputSequence/LastInputTick`，prefab命名v2；先通过编译/既有回归再提交这两文件。
-- [ ] 新增PlayMode真实UDP测试：发送移动/按键后读到序号与消费tick，拒绝包不推进；复活后旧确认归零、重入无旧确认。先RED再Publish最小接线GREEN。
-- [ ] Publish在Step后读取actor当前生命的确认并写入ghost；NPC写零。输入确认同角色State一起复制，检查tick不晚于快照、保持不重打时间。
-- [ ] NetworkActorSnapshot增加`LastInputSequence/LastInputTick`；只给IsLocal填值，远端零值。先扩展Client真实UDP断言RED，再接线GREEN。原State、事件和远端Presentation不回写。
+- [x] Ghost添加两个`[GhostField] public ulong LastInputSequence/LastInputTick`，prefab命名v2；先通过编译/既有回归再提交这两文件。
+- [x] 新增PlayMode真实UDP测试：发送移动/按键后读到序号与消费tick，拒绝包不推进；复活后旧确认归零、重入无旧确认。先RED再Publish最小接线GREEN。
+- [x] Publish在Step后读取actor当前生命的确认并写入ghost；NPC写零。输入确认同角色State一起复制，检查tick不晚于快照、保持不重打时间。
+- [x] NetworkActorSnapshot增加`LastInputSequence/LastInputTick`；只给IsLocal填值，远端零值。先扩展Client真实UDP断言RED，再接线GREEN。原State、事件和远端Presentation不回写。
 
 ## 任务3：原生验证与记录
 
-- [ ] 三进程INPUT证明增加确认序号/消费tick/快照tick；runner先拒绝旧日志，再支持新字段，核验ack大于零且不大于发送序号，tick不大于快照。
-- [ ] 跑相关EditMode和完整PlayMode；Release IL2CPP构建后跑三独立进程UDP，保留原始来源与hash。源码构建期间冻结。
-- [ ] 按实际结果更新本计划、AGENTS与docs/development/input-acknowledgement-verification.md；不把旧构建记录改写成新代码证据。独立审查只有实际执行才记通过。
+- [x] 三进程INPUT证明增加确认序号/消费tick/快照tick；runner先拒绝旧日志，再支持新字段，核验ack大于零且不大于发送序号，tick不大于快照。
+- [x] 跑相关EditMode和完整PlayMode；Release IL2CPP构建后跑三独立进程UDP，保留原始来源与hash。源码构建期间冻结。
+- [x] 按实际结果更新本计划、AGENTS与docs/development/input-acknowledgement-verification.md；不把旧构建记录改写成新代码证据。独立审查只有实际执行才记通过。
 
 ```powershell
 rtk proxy pwsh -NoProfile -File Tools/Unity/Run-Tests.ps1 -Mode EditMode -Filter StarEra.Tests.CombatInputBufferTests
@@ -44,3 +44,5 @@ rtk proxy pwsh -NoProfile -File Tools/Unity/Run-NetworkSmoke.ps1 -TimeoutSeconds
 ```
 
 代码路径前缀Assets/StarEra/Runtime或Tests。后续预测必须另行确定本地tick映射和输入回放规则，不能仅从最后序号推导精确逐tick重演。
+
+2026-10-30验证：相关EditMode24/24、输入确认UDP4/4、完整PlayMode60/60，普通Release IL2CPP构建及三独立进程UDP通过。测试时机错误与首轮连接超时保留原始记录；独立审查工具未有效执行，不计通过。实际来源、日志、消费tick与边界见input-acknowledgement-verification文档。

@@ -52,8 +52,10 @@ namespace StarEra.Networking
                     return;
                 }
                 if (actor.State.ActionSequence <= beforeInput.ActionSequence) return;
+                if (actor.LastInputSequence != Session.InputSequence || actor.LastInputTick == 0
+                    || actor.LastInputTick > actor.Tick) return;
                 inputProved = true;
-                Debug.Log($"[StarEra.Network] INPUT passed=True role=Client actorId={actor.State.Id} sequence={Session.InputSequence} session={status.SessionId} epoch={status.ConnectionEpoch}");
+                Debug.Log($"[StarEra.Network] INPUT passed=True role=Client actorId={actor.State.Id} sequence={Session.InputSequence} session={status.SessionId} epoch={status.ConnectionEpoch} ack={actor.LastInputSequence} consumedTick={actor.LastInputTick} snapshotTick={actor.Tick}");
                 return;
             }
         }

@@ -40,6 +40,7 @@
 - M3权威状态子步骤已接通：Server独立DotsCombatWorld按60Hz网络batch逐tick推进，真实连接分配Player，断线通过独立cleanup退场；完整ActorState经Interpolated ghost送到Client，重连复用槽位并换Generation/Epoch。角色判断用world.IsServer()/IsClient()，WorldFlags含共享Live位，不能以非零按位结果判断。
 - M3输入/灰盒表现已接通：首个功能路径使用有界可靠RPC输入，服务端按真实连接和当前生命校验，队列8条、快照时效120tick、移动保留不足6tick，按键每条消费一次；客户端30Hz发送，Sequence由NetworkSession统一持有，不因重建门面重置。复活清旧代队列但序号不回退，断线撤销队列；视图按ActorId/Generation回收，不能把表现写回权威。已通过普通IL2CPP三独立进程移动/普攻验证；远端Catmull-Rom功能见下文，人工画面/键鼠手感、本地预测/校正及Dedicated构建仍未验收，不标记完整M3。
 - M3事件子步骤已接通：事件在参考/DOTS产生时记录双方Generation，Server逐子tick收集，每连接Sequence配合SessionId/Epoch经可靠RPC交付并累计Ack。outbox/inbox容量512，发送窗口32；未确认超过600模拟tick或过载明确断开，不提供跨重连持久交付。表现保留最多128条、120tick，匹配目标生命与快照tick后交给视图，旧生命不影响新角色。2026-10-30完整EditMode485/485、PlayMode54/54及普通IL2CPP三独立进程事件/Ack闭环通过；Native直接覆盖动作事件，Hit/Died/Respawned由真实UDP PlayMode验证，弱网/容量仍未验收。
+- M3输入确认已接通：CombatGhostState随权威State复制LastInputSequence/LastInputTick，ghost名称v2，Client/Server需同步更新。确认表示实际消费及其tick，不是接收、技能成功或每条旧输入成功的累计证明；移动保持不重打时间，Publish在Step后读取并按当前Generation刷新，复活立即清零而连接highWater不回退。NetworkActorSnapshot仅给本地角色暴露确认，远端接口值归零但网络字段不保密。2026-10-30相关EditMode24/24、完整PlayMode60/60及普通IL2CPP三独立进程确认通过，证据见docs/development/input-acknowledgement-verification.md。仍未实现本地输入历史/tick映射/预测校正，不能仅凭最后确认重演所有输入。
 - 引入依赖前检查平台、IL2CPP/AOT、许可、维护状态和打包可行性；不同时引入职责重叠的框架。
 - 公共接口或数据协议变更前搜索全部调用方，列出影响与兼容策略；外部输入必须做边界检查。
 

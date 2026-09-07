@@ -8,6 +8,7 @@ namespace StarEra.Networking
     {
         [GhostField(Quantization = 0)] public ActorState State;
         [GhostField] public ulong SimulationTick;
+        [GhostField] public uint SnapshotNetworkTick;
         [GhostField] public ulong SessionId;
         [GhostField] public ulong OwnerEpoch;
         [GhostField] public ulong LastInputSequence;

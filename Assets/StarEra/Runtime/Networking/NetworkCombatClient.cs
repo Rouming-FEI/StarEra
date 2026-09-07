@@ -13,6 +13,7 @@ namespace StarEra.Networking
         public ActorState State;
         public ulong Tick;
         public ulong LastInputSequence, LastInputTick;
+        public uint SnapshotNetworkTick;
         public bool IsLocal;
         public RemotePose Presentation;
     }
@@ -51,6 +52,7 @@ namespace StarEra.Networking
                 destination.Add(new NetworkActorSnapshot
                 {
                     State = actor.State, Tick = actor.SimulationTick,
+                    SnapshotNetworkTick = actor.SnapshotNetworkTick,
                     IsLocal = local, Presentation = pose,
                     LastInputSequence = local ? actor.LastInputSequence : 0,
                     LastInputTick = local ? actor.LastInputTick : 0

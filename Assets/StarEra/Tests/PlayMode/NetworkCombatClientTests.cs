@@ -6,6 +6,7 @@ using NUnit.Framework;
 using StarEra.Networking;
 using StarEra.Simulation;
 using Unity.Mathematics;
+using Unity.NetCode;
 using UnityEngine.TestTools;
 
 namespace StarEra.Tests
@@ -25,12 +26,16 @@ namespace StarEra.Tests
                 var actors = new List<NetworkActorSnapshot>();
                 var clock = Stopwatch.StartNew();
                 while ((!facade.Read(actors) || actors.Count != 10) && clock.Elapsed.TotalSeconds < 12) yield return null;
-                Assert.That(actors.Count, Is.EqualTo(10));
+                Assert.That(actors.Count, Is.EqualTo(10),
+                    $"Server joined={server.Status.JoinedTotal} active={server.Status.ActiveConnections} rejected={server.Status.RejectedTotal}; "
+                    + $"Client joined={client.Status.JoinedTotal} active={client.Status.ActiveConnections} rejected={client.Status.RejectedTotal} id={client.Status.NetworkId}");
                 int locals = 0;
                 NetworkActorSnapshot local = default;
                 foreach (var actor in actors) if (actor.IsLocal) { locals++; local = actor; }
                 Assert.That(locals, Is.EqualTo(1));
                 Assert.That(local.State.Kind, Is.EqualTo(ActorKind.Player));
+                Assert.That(new NetworkTick { SerializedData = local.SnapshotNetworkTick }.IsValid, Is.True,
+                    "The facade must expose the network anchor from the same authoritative snapshot.");
                 Assert.That(facade.TrySend(new float2(1, 0), new float2(1, 0), CommandButtons.None), Is.True);
                 bool moved = false;
                 while (!moved && clock.Elapsed.TotalSeconds < 12)

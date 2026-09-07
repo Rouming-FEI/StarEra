@@ -38,6 +38,7 @@ namespace StarEra.Tests
             Assert.That(one.OwnerEpoch, Is.EqualTo(first.Status.ConnectionEpoch));
             Assert.That(two.OwnerEpoch, Is.EqualTo(second.Status.ConnectionEpoch));
             Assert.That(one.SessionId, Is.EqualTo(server.Status.SessionId));
+            Assert.That(new NetworkTick { SerializedData = one.SnapshotNetworkTick }.IsValid, Is.True);
             foreach (var actor in States(first))
             {
                 Assert.That(actor.State.Retired, Is.False);
@@ -50,6 +51,12 @@ namespace StarEra.Tests
             ulong tick = one.SimulationTick;
             yield return Wait(() => Owned(first).SimulationTick > tick + 10,
                 "The server combat clock must continue advancing under the normal PlayerLoop.");
+            var later = Owned(first);
+            var oldNetwork = new NetworkTick { SerializedData = one.SnapshotNetworkTick };
+            var newNetwork = new NetworkTick { SerializedData = later.SnapshotNetworkTick };
+            Assert.That(newNetwork.TicksSince(oldNetwork), Is.EqualTo((long)(later.SimulationTick - one.SimulationTick)));
+            Assert.That(CombatTickMapping.TryMap(one.SimulationTick, oldNetwork, newNetwork, out var mapped), Is.True);
+            Assert.That(mapped, Is.EqualTo(later.SimulationTick));
             bool moved = false;
             foreach (var actor in States(first))
                 if (actor.State.Kind != ActorKind.Player && math.distance(actor.State.Position, actor.State.SpawnPosition) > 0.01f)

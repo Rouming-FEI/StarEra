@@ -71,7 +71,7 @@ namespace StarEra.Networking
                 combat.Step(combat.Tick + 1, commands);
                 CaptureEvents();
             }
-            Publish();
+            Publish(time.ServerTick);
             FlushEvents();
             EntityManager.SetComponentData(status.GetSingletonEntity(), new CombatServerStatus
             {
@@ -131,7 +131,7 @@ namespace StarEra.Networking
             }
         }
 
-        private void Publish()
+        private void Publish(NetworkTick networkTick)
         {
             while (ghosts.Count < combat.ActorCount) ghosts.Add(Entity.Null);
             bool ready = !collection.IsEmptyIgnoreFilter && collection.GetSingleton<GhostCollection>().NumLoadedPrefabs > 0;
@@ -157,6 +157,7 @@ namespace StarEra.Networking
                 EntityManager.SetComponentData(ghost, new CombatGhostState
                 {
                     State = actor, SimulationTick = combat.Tick, SessionId = sessionId, OwnerEpoch = owner.Epoch,
+                    SnapshotNetworkTick = networkTick.SerializedData,
                     LastInputSequence = inputSequence, LastInputTick = inputTick
                 });
                 EntityManager.SetComponentData(ghost, new GhostOwner { NetworkId = owner.NetworkId });

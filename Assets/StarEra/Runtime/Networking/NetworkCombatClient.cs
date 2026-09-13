@@ -71,15 +71,14 @@ namespace StarEra.Networking
             foreach (var actor in scratch)
             {
                 if (!actor.IsLocal || actor.State.Kind != ActorKind.Player) continue;
-                var manager = session.World.EntityManager;
-                var message = manager.CreateEntity(typeof(CombatInputRequest), typeof(SendRpcCommandRequest));
-                manager.SetComponentData(message, new CombatInputRequest
+                var collector = session.World.GetExistingSystemManaged<CombatTickInputSystem>();
+                if (collector == null || !collector.Submit(new CombatTickInput
                 {
                     SessionId = status.SessionId, Epoch = status.ConnectionEpoch, ActorId = actor.State.Id,
-                    Generation = actor.State.Generation, Sequence = ++session.InputSequence, ObservedTick = actor.Tick,
+                    Generation = actor.State.Generation, Sequence = session.InputSequence + 1, ObservedTick = actor.Tick,
                     Move = move, Aim = aim, Buttons = buttons
-                });
-                manager.SetComponentData(message, new SendRpcCommandRequest { TargetConnection = connection });
+                })) return false;
+                session.InputSequence++;
                 return true;
             }
             return false;

@@ -65,9 +65,14 @@ namespace StarEra.Networking
             for (int step = 0; step < steps; step++)
             {
                 commands.Clear();
+                var inputTick = time.ServerTick;
+                inputTick.Subtract((uint)(steps - step - 1));
                 foreach (var actor in combat.Actors)
                     if (!actor.Retired && inputs.TryGetValue(actor.Id, out var input))
-                        commands.Add(input.Consume(actor, combat.Tick + 1));
+                    {
+                        if (TryConsumeTickInput(actor, inputTick, combat.Tick + 1, out var command)) commands.Add(command);
+                        else if (!tickInputs.ContainsKey(actor.Id)) commands.Add(input.Consume(actor, combat.Tick + 1));
+                    }
                 combat.Step(combat.Tick + 1, commands);
                 CaptureEvents();
             }
@@ -105,6 +110,8 @@ namespace StarEra.Networking
                         combat.RetireActor(actor.Id, actor.Generation);
                         owners.Remove(actor.Id);
                         inputs.Remove(actor.Id);
+                        tickInputs.Remove(actor.Id);
+                        rpcPlayers.Remove(actor.Id);
                         eventStreams.Remove(connection);
                         EntityManager.RemoveComponent<CombatPlayerConnection>(connection);
                         continue;
@@ -151,9 +158,7 @@ namespace StarEra.Networking
                 if (ghost == Entity.Null || !EntityManager.Exists(ghost))
                     ghosts[index] = ghost = EntityManager.Instantiate(template);
                 owners.TryGetValue(actor.Id, out var owner);
-                ulong inputSequence = 0, inputTick = 0;
-                if (inputs.TryGetValue(actor.Id, out var input))
-                    input.ReadAcknowledgement(actor, out inputSequence, out inputTick);
+                ReadInputConfirmation(actor, out ulong inputSequence, out ulong inputTick);
                 EntityManager.SetComponentData(ghost, new CombatGhostState
                 {
                     State = actor, SimulationTick = combat.Tick, SessionId = sessionId, OwnerEpoch = owner.Epoch,
@@ -162,6 +167,7 @@ namespace StarEra.Networking
                 });
                 EntityManager.SetComponentData(ghost, new GhostOwner { NetworkId = owner.NetworkId });
             }
+            BindCommandTargets();
         }
 
         private int CountGhosts()

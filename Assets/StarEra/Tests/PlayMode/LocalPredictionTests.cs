@@ -35,6 +35,7 @@ namespace StarEra.Tests
                         if (manager.GetComponentData<GhostOwner>(entity).NetworkId != client.Status.NetworkId)
                             Assert.That(manager.HasComponent<CombatPredictedState>(entity), Is.False);
                 var before = manager.GetComponentData<CombatGhostState>(local);
+                SetSnapshots(server.World, false);
                 Assert.That(new NetworkCombatClient(client).TrySend(new float2(1, 0), new float2(1, 0), CommandButtons.None), Is.True);
                 bool ahead = false;
                 var clock = Stopwatch.StartNew();
@@ -47,6 +48,7 @@ namespace StarEra.Tests
                     yield return null;
                 }
                 Assert.That(ahead, Is.True, "A real prediction tick must move before the authoritative input acknowledgement.");
+                SetSnapshots(server.World, true);
                 yield return Wait(() => manager.GetComponentData<CombatGhostState>(local).LastInputSequence == 1, "input acknowledgement");
                 ulong observed = manager.GetComponentData<CombatGhostState>(local).SimulationTick;
                 var perturbed = manager.GetComponentData<CombatPredictedState>(local);
@@ -60,9 +62,24 @@ namespace StarEra.Tests
                         && math.distance(prediction.State.Position, authoritative.State.Position) < 1;
                 }, "framework snapshot restore and replay must remove the 20 metre error");
                 Assert.That(manager.GetComponentData<CombatGhostState>(local).State.Position.x, Is.LessThan(before.State.Position.x + 2));
+                var snapshots = new System.Collections.Generic.List<NetworkActorSnapshot>();
+                Assert.That(new NetworkCombatClient(client).Read(snapshots), Is.True);
+                foreach (var snapshot in snapshots)
+                {
+                    Assert.That(snapshot.HasPrediction, Is.EqualTo(snapshot.IsLocal));
+                    if (!snapshot.IsLocal) continue;
+                    var authority = manager.GetComponentData<CombatGhostState>(local);
+                    var prediction = manager.GetComponentData<CombatPredictedState>(local);
+                    Assert.That(snapshot.State, Is.EqualTo(authority.State));
+                    Assert.That(snapshot.LocalPrediction, Is.EqualTo(prediction.State));
+                    Assert.That(snapshot.PredictionTick, Is.EqualTo(prediction.SimulationTick));
+                }
             }
             finally { UnityEngine.Application.runInBackground = background; }
         }
+        private static void SetSnapshots(World world, bool enabled)
+            => world.Unmanaged.ResolveSystemStateRef(world.GetExistingSystem<GhostSendSystem>()).Enabled = enabled;
+
         private static NetworkSession Client(ushort port) => NetworkSession.Start(NetworkLaunchOptions.Parse(
             new[] { "--connect", "127.0.0.1", "--port", port.ToString() }));
         private static Entity Owned(NetworkSession session)

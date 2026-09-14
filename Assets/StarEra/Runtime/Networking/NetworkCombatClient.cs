@@ -16,6 +16,9 @@ namespace StarEra.Networking
         public uint SnapshotNetworkTick;
         public bool IsLocal;
         public RemotePose Presentation;
+        public bool HasPrediction;
+        public ActorState LocalPrediction;
+        public ulong PredictionTick;
     }
 
     public sealed class NetworkCombatClient
@@ -49,13 +52,24 @@ namespace StarEra.Networking
                 bool local = owners[index].NetworkId == status.NetworkId && actor.OwnerEpoch == status.ConnectionEpoch;
                 RemotePose pose = default;
                 if (!local && smoothing != null) smoothing.TryGetPose(entities[index], actor.State.Id, actor.State.Generation, out pose);
+                CombatPredictedState predicted = default;
+                bool hasPrediction = local && manager.HasComponent<CombatPredictedState>(entities[index]);
+                if (hasPrediction)
+                {
+                    predicted = manager.GetComponentData<CombatPredictedState>(entities[index]);
+                    hasPrediction = predicted.CommandDriven && predicted.State.Id == actor.State.Id
+                        && predicted.State.Generation == actor.State.Generation && !predicted.State.Retired
+                        && predicted.SimulationTick >= actor.SimulationTick;
+                }
                 destination.Add(new NetworkActorSnapshot
                 {
                     State = actor.State, Tick = actor.SimulationTick,
                     SnapshotNetworkTick = actor.SnapshotNetworkTick,
                     IsLocal = local, Presentation = pose,
                     LastInputSequence = local ? actor.LastInputSequence : 0,
-                    LastInputTick = local ? actor.LastInputTick : 0
+                    LastInputTick = local ? actor.LastInputTick : 0,
+                    HasPrediction = hasPrediction, LocalPrediction = hasPrediction ? predicted.State : default,
+                    PredictionTick = hasPrediction ? predicted.SimulationTick : 0
                 });
             }
             return true;

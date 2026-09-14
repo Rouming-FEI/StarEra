@@ -32,8 +32,11 @@ namespace StarEra.Networking
                         var session = EntityManager.GetComponentData<SessionConnection>(connection);
                         if (session.ConnectionEpoch == owner.Epoch && session.NetworkId == owner.NetworkId
                             && EntityManager.GetComponentData<NetworkId>(connection).Value == owner.NetworkId
-                            && inputs.TryGetValue(owner.ActorId, out var input))
+                            && !tickInputs.ContainsKey(owner.ActorId) && inputs.TryGetValue(owner.ActorId, out var input))
+                        {
                             accepted = input.TryEnqueue(request, combat.GetActor(owner.ActorId), combat.Tick);
+                            if (accepted) rpcPlayers.Add(owner.ActorId);
+                        }
                     }
                 }
                 if (accepted) { if (acceptedInputs < int.MaxValue) acceptedInputs++; }

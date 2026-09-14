@@ -165,7 +165,14 @@ namespace StarEra.Networking
                     SnapshotNetworkTick = networkTick.SerializedData,
                     LastInputSequence = inputSequence, LastInputTick = inputTick
                 });
-                EntityManager.SetComponentData(ghost, new GhostOwner { NetworkId = owner.NetworkId });
+                EntityManager.SetComponentData(ghost, new GhostOwner { NetworkId = owner.NetworkId > 0 ? owner.NetworkId : -1 });
+                tickInputs.TryGetValue(actor.Id, out var predictionInput);
+                CombatTickInputResolver.RefreshLife(actor, ref predictionInput);
+                EntityManager.SetComponentData(ghost, new CombatPredictedState
+                {
+                    State = actor, SimulationTick = combat.Tick, NetworkTick = networkTick.SerializedData,
+                    Input = predictionInput, CommandDriven = owners.ContainsKey(actor.Id) && !rpcPlayers.Contains(actor.Id)
+                });
             }
             BindCommandTargets();
         }

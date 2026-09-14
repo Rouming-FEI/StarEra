@@ -12,12 +12,12 @@ namespace StarEra.Networking
             var manager = world.EntityManager;
             using var existing = manager.CreateEntityQuery(typeof(CombatGhostPrefab));
             if (!existing.IsEmptyIgnoreFilter) throw new InvalidOperationException("Combat prefab already registered.");
-            var prefab = manager.CreateEntity(typeof(CombatGhostState), typeof(GhostOwner));
+            var prefab = manager.CreateEntity(typeof(CombatGhostState), typeof(GhostOwner), typeof(CombatPredictedState));
             manager.AddBuffer<CombatTickInput>(prefab);
             GhostPrefabCreation.ConvertToGhostPrefab(manager, prefab, new GhostPrefabCreation.Config
             {
-                Name = new FixedString64Bytes("StarEra.CombatActor.v4"), Importance = 1, MaxSendRate = 60,
-                SupportedGhostModes = GhostModeMask.Interpolated, DefaultGhostMode = GhostMode.Interpolated,
+                Name = new FixedString64Bytes("StarEra.CombatActor.v5"), Importance = 1, MaxSendRate = 60,
+                SupportedGhostModes = GhostModeMask.All, DefaultGhostMode = GhostMode.OwnerPredicted,
                 OptimizationMode = GhostOptimizationMode.Dynamic
             });
             var holder = manager.CreateEntity(typeof(CombatGhostPrefab));

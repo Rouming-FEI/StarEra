@@ -61,7 +61,7 @@ namespace StarEra.Tests
                 var client = new NetworkCombatClient(host.Session);
                 Assert.That(client.TrySend(new float2(1, 0), new float2(1, 0), CommandButtons.None), Is.True);
                 yield return Wait(() => online.PlayerSnapshot.Position.x > before + 0.05f, "authoritative movement input");
-                Assert.That(source.Orbit.Target.position.x, Is.EqualTo(online.PlayerSnapshot.Position.x).Within(0.001f));
+                yield return AssertLocalPose(host.Session, online, source.Orbit);
                 yield return AssertRemotePose(host.Session, online);
                 root.SetActive(false);
                 yield return null;
@@ -81,6 +81,30 @@ namespace StarEra.Tests
             yield return SceneManager.UnloadSceneAsync(scene);
             yield return null;
             Assert.That(NetworkEntry.IsOnline, Is.False);
+        }
+
+        private static IEnumerator AssertLocalPose(NetworkSession session, NetworkCombatController online, OrbitCamera orbit)
+        {
+            var client = new NetworkCombatClient(session);
+            var snapshots = new List<NetworkActorSnapshot>();
+            var clock = Stopwatch.StartNew();
+            while (clock.Elapsed.TotalSeconds < 12)
+            {
+                client.Read(snapshots);
+                foreach (var actor in snapshots)
+                {
+                    if (!actor.IsLocal || !actor.HasPrediction
+                        || math.distance(actor.LocalPrediction.Position, actor.State.Position) < 0.0001f) continue;
+                    typeof(NetworkCombatController).GetMethod("LateUpdate", System.Reflection.BindingFlags.Instance
+                        | System.Reflection.BindingFlags.NonPublic).Invoke(online, null);
+                    Assert.That(online.PlayerSnapshot, Is.EqualTo(actor.State), "HUD snapshot must remain authoritative.");
+                    Assert.That(orbit.Target.position.x, Is.EqualTo(actor.LocalPrediction.Position.x).Within(0.00001f));
+                    Assert.That(orbit.Target.position.z, Is.EqualTo(actor.LocalPrediction.Position.y).Within(0.00001f));
+                    yield break;
+                }
+                yield return null;
+            }
+            Assert.Fail("The local view must consume its predicted pose independently of the authoritative HUD snapshot.");
         }
 
         private static IEnumerator AssertRemotePose(NetworkSession session, NetworkCombatController online)

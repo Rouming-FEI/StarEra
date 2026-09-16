@@ -54,6 +54,7 @@ namespace StarEra.Networking
                 if (combatProved && !inputProved) DriveSmokeInput(state);
                 if (inputProved && !eventsProved) CaptureSmokeEvents(state);
                 if (combatProved && !smoothingProved && Options.Role == NetworkRole.Client) CaptureSmokeSmoothing(state);
+                if (inputProved && !predictionProved && Options.Role == NetworkRole.Client) CaptureSmokePrediction(state);
                 if (state.RejectedTotal != 0) { Finish(false, "rejected", state); return; }
                 if (watch.Elapsed.TotalSeconds >= Options.TimeoutSeconds) { Finish(false, "timeout", state); return; }
                 if (Options.Role == NetworkRole.Server)
@@ -76,8 +77,8 @@ namespace StarEra.Networking
                     disconnectRequested = true;
                 }
                 if (disconnectRequested && state.LeftTotal == 1 && state.ActiveConnections == 0)
-                    Finish(combatProved && inputProved && eventsProved && smoothingProved,
-                        combatProved && inputProved && eventsProved && smoothingProved ? "client_left" : "missing_combat_evidence", state);
+                    Finish(combatProved && inputProved && eventsProved && smoothingProved && predictionProved,
+                        combatProved && inputProved && eventsProved && smoothingProved && predictionProved ? "client_left" : "missing_combat_evidence", state);
             }
             catch (Exception error)
             {

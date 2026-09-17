@@ -7,6 +7,33 @@ namespace StarEra.Tests
     public class NetworkLaunchOptionsTests
     {
         [Test]
+        public void DedicatedBuildDefaultsToServerWithoutAnExplicitRole()
+        {
+            var options = NetworkLaunchOptions.Parse(new[] { "server.exe", "-batchmode" }, dedicatedServer: true);
+            Assert.That(options.Role, Is.EqualTo(NetworkRole.Server));
+            Assert.That(options.Address, Is.EqualTo("127.0.0.1"));
+            Assert.That(options.Port, Is.EqualTo(7979));
+            Assert.That(options.Smoke, Is.False);
+            var smoke = NetworkLaunchOptions.Parse(new[] { "--port", "0", "--listen", "0.0.0.0",
+                "--network-smoke", "--network-timeout", "60" }, dedicatedServer: true);
+            Assert.That(smoke.Role, Is.EqualTo(NetworkRole.Server));
+            Assert.That(smoke.Port, Is.Zero);
+            Assert.That(smoke.Address, Is.EqualTo("0.0.0.0"));
+            Assert.That(smoke.Smoke, Is.True);
+            Assert.That(smoke.TimeoutSeconds, Is.EqualTo(60));
+        }
+
+        [Test]
+        public void DedicatedBuildAllowsExplicitServerButRejectsClientAndOfflineModes()
+        {
+            Assert.That(NetworkLaunchOptions.Parse(new[] { "--server" }, dedicatedServer: true).Role,
+                Is.EqualTo(NetworkRole.Server));
+            foreach (var args in new[] { new[] { "--connect", "127.0.0.1" },
+                new[] { "--benchmark" }, new[] { "--smoke" }, new[] { "--server", "--server" } })
+                Assert.Throws<ArgumentException>(() => NetworkLaunchOptions.Parse(args, dedicatedServer: true));
+        }
+
+        [Test]
         public void NormalLaunchUsesOfflineDefaultsAndIgnoresUnityArguments()
         {
             foreach (var args in new[] { Array.Empty<string>(),

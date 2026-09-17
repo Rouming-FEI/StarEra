@@ -26,7 +26,7 @@ namespace StarEra.Networking
             TimeoutSeconds = timeoutSeconds;
         }
 
-        public static NetworkLaunchOptions Parse(string[] args)
+        public static NetworkLaunchOptions Parse(string[] args, bool dedicatedServer = false)
         {
             if (args == null) throw new ArgumentNullException(nameof(args));
             foreach (string arg in args)
@@ -69,7 +69,7 @@ namespace StarEra.Networking
                 values.Add(key, value);
             }
 
-            bool server = values.ContainsKey("--server");
+            bool server = dedicatedServer || values.ContainsKey("--server");
             bool client = values.ContainsKey("--connect");
             if (server && client)
                 throw new ArgumentException("--server and --connect are mutually exclusive.", nameof(args));

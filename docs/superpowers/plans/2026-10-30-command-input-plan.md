@@ -20,12 +20,12 @@
 
 ## 任务
 
-- [ ] CombatTickInput.cs和CombatTickInputResolver.cs定义命令与纯状态；EditMode先stub RED，再GREEN覆盖时效、身份、去重、移动超时、回绕、确认和换代。
-- [ ] prefab加入命令缓冲，先编译与已有UDP测试；每1–2文件及meta提交。
-- [ ] CombatTickInputSystem.cs在GhostInputSystemGroup收集并设置本地CommandTarget；NetworkCombatClient.TrySend提交邮箱。真实UDP先RED证明服务端没有消费，再接Server最小消费者GREEN。
-- [ ] CombatServerTickInput.cs绑定实际连接与ghost，在每个模拟子tick解析输入；Publish同时复制resolver确认，保留既有RPC源互斥与清理。覆盖伪造、重复、断线/换代和实际按tick历史。
-- [ ] 完整PlayMode、相关EditMode、IL2CPP构建与三独立进程验证；INPUT证明同时校验目标网络tick映射。构建期间冻结源码，记录来源和hash。
-- [ ] 更新本计划、AGENTS及development证据；预测/校正、Dedicated、弱网容量继续保留未验收状态。
+- [x] CombatTickInput.cs集中定义命令、纯状态与resolver；EditMode先stub RED，再GREEN覆盖时效、身份、去重、移动超时、回绕、确认和换代。
+- [x] prefab加入命令缓冲，先编译与已有UDP测试；每1–2文件及meta提交。
+- [x] CombatTickInputSystem.cs在GhostInputSystemGroup收集并设置本地CommandTarget；NetworkCombatClient.TrySend提交邮箱。真实UDP先RED证明服务端没有消费，再接Server最小消费者GREEN。
+- [x] CombatServerTickInput.cs绑定实际连接与ghost，在每个模拟子tick解析输入；Publish同时复制resolver确认，保留既有RPC源互斥与清理。覆盖伪造、重复、断线/换代和实际按tick历史。
+- [x] 完整PlayMode、相关EditMode、IL2CPP构建与三独立进程验证；UDP PlayMode校验网络tick映射，原生PREDICTION证明保留有效网络锚点与真实Command历史。构建期间冻结源码，记录来源和hash。
+- [x] 更新本计划、AGENTS及development证据；链接后续本地预测验证，Dedicated、弱网容量继续保留未验收状态。
 
 ```powershell
 rtk proxy pwsh -NoProfile -File Tools/Unity/Run-Tests.ps1 -Mode EditMode -Filter StarEra.Tests.CombatTickInputTests
@@ -35,3 +35,5 @@ rtk proxy pwsh -NoProfile -File Tools/Unity/Run-NetworkSmoke.ps1 -TimeoutSeconds
 ```
 
 代码位于Assets/StarEra/Runtime/Networking和Tests；本批按tick传输是预测接线的前置阶段，后续OwnerPredicted组件必须进入PredictedSimulationSystemGroup并实测纠偏才可声明本地预测通过。
+
+2026-10-30验证：Command规则17/17、完整EditMode557/557、完整PlayMode63/63、后补邮箱/复活相关3/3，Release IL2CPP及三独立进程UDP通过。本地预测已按独立计划接通，具体来源、失败记录与限制见docs/development/local-prediction-verification.md。

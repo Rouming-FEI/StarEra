@@ -88,6 +88,46 @@ namespace StarEra.Tests
             finally { UnityEngine.Application.runInBackground = background; }
         }
 
+        [UnityTest]
+        public IEnumerator FullMailboxPreservesSequenceAndRespawnDropsOldLifeQueuedButtons()
+        {
+            bool background = UnityEngine.Application.runInBackground;
+            UnityEngine.Application.runInBackground = true;
+            try
+            {
+                using var server = NetworkSession.Start(NetworkLaunchOptions.Parse(new[] { "--server", "--port", "0" }));
+                using var client = NetworkSession.Start(NetworkLaunchOptions.Parse(
+                    new[] { "--connect", "127.0.0.1", "--port", server.BoundPort.ToString() }));
+                yield return Wait(() => Owned(client, client.Status.NetworkId) != Entity.Null, "initial player");
+                var facade = new NetworkCombatClient(client);
+                for (int index = 0; index < 8; index++)
+                    Assert.That(facade.TrySend(float2.zero, new float2(0, 1), CommandButtons.None), Is.True);
+                Assert.That(facade.TrySend(float2.zero, new float2(0, 1), CommandButtons.Attack), Is.False);
+                Assert.That(client.InputSequence, Is.EqualTo(8), "Rejected mailbox entries must not consume a sequence.");
+                yield return Wait(() => State(client).LastInputSequence == 8, "queued command consumption");
+                var clock = Stopwatch.StartNew();
+                while (State(client).State.Health > 0 && clock.Elapsed.TotalSeconds < 30) yield return null;
+                Assert.That(State(client).State.Health, Is.Zero, "The authoritative encounter must kill the idle player.");
+                uint generation = State(client).State.Generation;
+                ulong death = State(client).State.DeathTick;
+                yield return Wait(() => State(client).SimulationTick >= death + 180, "respawn cooldown");
+                Assert.That(facade.TrySend(float2.zero, new float2(0, 1), CommandButtons.Respawn), Is.True);
+                for (int index = 0; index < 7; index++)
+                    Assert.That(facade.TrySend(float2.zero, new float2(0, 1), CommandButtons.Attack), Is.True);
+                yield return Wait(() => State(client).State.Generation > generation, "Command respawn");
+                Assert.That(State(client).LastInputSequence, Is.Zero);
+                Assert.That(facade.TrySend(new float2(1, 0), new float2(0, 1), CommandButtons.None), Is.True);
+                Assert.That(client.InputSequence, Is.EqualTo(17));
+                yield return Wait(() => State(client).LastInputSequence == 17, "new life input consumption");
+                var current = State(client);
+                Assert.That(current.State.ActionSequence, Is.Zero, "Old life queued attacks cannot drive the new life.");
+                var predicted = client.World.EntityManager.GetComponentData<CombatPredictedState>(Owned(client, client.Status.NetworkId));
+                Assert.That(predicted.State.Generation, Is.EqualTo(current.State.Generation));
+                Assert.That(predicted.Input.HighWater, Is.GreaterThanOrEqualTo(9));
+            }
+            finally { UnityEngine.Application.runInBackground = background; }
+        }
+
         private static CombatGhostState State(NetworkSession session)
             => session.World.EntityManager.GetComponentData<CombatGhostState>(Owned(session, session.Status.NetworkId));
         private static CombatServerStatus ServerStatus(NetworkSession session)

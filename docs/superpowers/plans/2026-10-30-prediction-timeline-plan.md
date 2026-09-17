@@ -8,9 +8,9 @@
 
 **Tech Stack:** Unity6000.3.10f1、NfE1.14.3、Entities1.4.4、Windows IL2CPP。
 
-## 边界与待定路线
+## 边界与已定路线
 
-- 2026-10-30已向用户提出A：迁移按tick的Command输入与框架回滚（推荐），B：保留RPC进行有界预演。依赖该选择的输入协议与预测系统等待回答；本批锚点对两者均必要，不更改现有输入消费和角色表现。
+- 2026-10-30已向用户提出A：迁移按tick的Command输入与框架回滚（推荐），B：保留RPC进行有界预演。用户随后确认A，后续Command与本地预测按独立计划接入；本时间基础不改变输入消费和表现。
 - 现有CombatNetworkClock在任意网络起点创建独立的战斗tick；不能假设两者数值相等或使用本地墙钟补齐。
 - `SnapshotNetworkTick`为NetworkTick.SerializedData，记录Publish所对应的ServerTick。一个batch有1–4个子tick，锚定最后一个，SimulationTick是该次Publish的战斗终点。
 - `CombatTickMapping.TryMap`仅接受有效网络锚点/目标、正战斗锚点及相对距离绝对值不超过256的输入；支持过去、未来、31位回绕，拒绝64位上溢/零tick/下溢。失败时输出零，不修改锚点或时钟。
@@ -20,24 +20,24 @@
 
 ## 任务1：纯映射
 
-- [ ] 新建Runtime/Networking/CombatTickMapping.cs及Tests/EditMode/CombatTickMappingTests.cs。先stub返回false验证RED，再覆盖相对偏移、回绕、距离界限、无效tick和ulong边界GREEN。
-- [ ] 使用实际安装NetworkTick.TicksSince和SerializedData；测试含new NetworkTick(0x7ffffffe)后Add(3)的正向跨回绕，反向也覆盖。256边界可接受、257拒绝。
-- [ ] 验证并按1–2逻辑文件提交（含Unity生成meta）。
+- [x] 新建Runtime/Networking/CombatTickMapping.cs及Tests/EditMode/CombatTickMappingTests.cs。先stub返回false验证RED，再覆盖相对偏移、回绕、距离界限、无效tick和ulong边界GREEN。
+- [x] 使用实际安装NetworkTick.TicksSince和SerializedData；测试含new NetworkTick(0x7ffffffe)后Add(3)的正向跨回绕，反向也覆盖。256边界可接受、257拒绝。
+- [x] 验证并按1–2逻辑文件提交（含Unity生成meta）。
 
 ## 任务2：真实快照锚点
 
-- [ ] CombatGhostComponents增加`[GhostField] public uint SnapshotNetworkTick`；CombatGhostFactory命名v3，先编译/既有联机回归，再提交两文件。
-- [ ] PlayMode新增或扩展真实UDP测试，先RED：同Session的不同快照，网络tick差必须等于战斗tick差；锚点非零，batch不丢子tick。再Publish最小接线GREEN。
-- [ ] NetworkActorSnapshot复制SnapshotNetworkTick并以真实UDP断言与ghost原值一致。映射相邻历史tick应精确得到对应SimulationTick，跨生命不得用旧缓存。
+- [x] CombatGhostComponents增加`[GhostField] public uint SnapshotNetworkTick`；CombatGhostFactory命名v3，先编译/既有联机回归，再提交两文件。
+- [x] PlayMode新增或扩展真实UDP测试，先RED：同Session的不同快照，网络tick差必须等于战斗tick差；锚点非零，batch不丢子tick。再Publish最小接线GREEN。
+- [x] NetworkActorSnapshot复制SnapshotNetworkTick并以真实UDP断言与ghost原值一致。映射相邻历史tick应精确得到对应SimulationTick，跨生命不得用旧缓存。
 
 ## 任务3：证据
 
-- [ ] 相关EditMode及完整PlayMode通过后，普通Release IL2CPP构建和三进程UDP验证新增锚点；构建期间冻结源码，记录来源及hash。
-- [ ] 更新AGENTS和docs/development/prediction-timeline-verification.md，标明只完成时间基础、尚未本地预测；用户路线回答后再接Command或预演计划，不把本批标记完整M3。
+- [x] 相关EditMode及完整PlayMode通过后，普通Release IL2CPP构建和三进程UDP验证新增锚点；构建期间冻结源码，记录来源及hash。
+- [x] 更新AGENTS和docs/development/prediction-timeline-verification.md，单独说明时间基础边界，并链接后续Command和本地预测的实际验证，不把本批标记完整M3。
 
 ```powershell
 rtk proxy pwsh -NoProfile -File Tools/Unity/Run-Tests.ps1 -Mode EditMode -Filter StarEra.Tests.CombatTickMappingTests
 rtk proxy pwsh -NoProfile -File Tools/Unity/Run-Tests.ps1 -Mode PlayMode -Filter StarEra.Tests
 ```
 
-代码路径前缀Assets/StarEra/Runtime或Tests。预测路线待答不影响本批共用基础；主代理只读复核与测试不替代有效独立审查。
+代码路径前缀Assets/StarEra/Runtime或Tests。用户已确认A并完成后续本地预测功能闭环；主代理只读复核与测试不替代有效独立审查。

@@ -14,7 +14,7 @@
 - 先以占位角色、简化地形和基础表现制作灰盒原型，贯通战斗、联机与流式加载；接入真实模型和动画后必须重新测量性能，灰盒结果不能代表最终美术负载下的表现。
 - 包含真实服务端与多个客户端连接；本地机器人测试不能替代真实网络测试。
 - 首阶段客户端仅面向 Windows PC，采用键鼠操作；移动端不纳入本阶段验收。
-- 战斗服务端采用 Unity Dedicated Server；主工程已锁定Netcode for Entities 1.14.3 + Unity Transport 2.6.0，已完成显式World、真实UDP、版本握手、连接SessionId/Epoch及断线清理，并通过普通Windows IL2CPP服务端模式加两个独立Client进程的headless功能验证。当前权威状态、输入、事件与远端平滑见下方M3条目；本地预测/校正、弱网与容量仍待验证，Dedicated Server构建模块尚待补齐。
+- 战斗服务端采用 Unity Dedicated Server；主工程已锁定Netcode for Entities 1.14.3 + Unity Transport 2.6.0。真实UDP、握手、权威状态、Command输入、可靠事件、本地预测/快照纠偏及远端平滑已通过普通Windows IL2CPP服务端模式加两个独立Client进程的headless功能验证；具体边界见下方M3条目。弱网、容量和人工手感未验收，Dedicated Server构建模块尚待补齐。
 - 同步降频接受按空间/移动状态分组，再按观察者调整优先级；不要求逐实体逐观察者独立固定频率。框架版本升级必须重跑快照适配与分组调度验证。
 - 战斗采用第三人称视角、WASD 移动和鼠标控制镜头，包含普攻、技能及闪避，首阶段以 PVE 为主。
 - 首阶段容量目标为同一区域 32 个玩家连接、200–500 个同屏总实体；总实体包括玩家、怪物及召唤物。这是待验证目标，不代表已经达到。
@@ -37,10 +37,11 @@
 - 默认离线入口由项目bootstrap关闭自动连接并回退到Entities原Game World初始化；--server/--connect显式创建网络World，在线场景停用旧本地战斗controller，Client用独立NetworkCombatController复用输入、相机及只读HUD，Server保持无本地输入/相机/HUD。保持离线灰盒、benchmark和既有DOTS World隔离；bootstrap显式标注Preserve，当前状态与输入路径已通过普通IL2CPP，后续新路径仍须实际Player验证。
 - 连接身份使用Server SessionId与单调ConnectionEpoch，NetworkId取自真实连接；这些都不能直接充当ActorId或恢复凭证。错向RPC必须消费并拒绝，同连接重复Join保持幂等；战斗接入另行建立所有权、Generation及退场槽位规则。
 - 模拟层已支持RetireActor(id, generation)和退场槽位复用：Actors/ActorCount/EntityCount仍包含已分配的退场槽，不压缩Id-1索引；复用推进Generation并重置状态，耗尽代次不回绕。DOTS有排队tick、Job或复制读者时不能修改槽位。网络接入必须从实际SourceConnection读取该连接的Epoch，不能使用服务端全局最新Epoch代替；角色分配、输入校验与断线撤权已接通。
-- M3权威状态子步骤已接通：Server独立DotsCombatWorld按60Hz网络batch逐tick推进，真实连接分配Player，断线通过独立cleanup退场；完整ActorState经Interpolated ghost送到Client，重连复用槽位并换Generation/Epoch。角色判断用world.IsServer()/IsClient()，WorldFlags含共享Live位，不能以非零按位结果判断。
-- M3输入/灰盒表现已接通：首个功能路径使用有界可靠RPC输入，服务端按真实连接和当前生命校验，队列8条、快照时效120tick、移动保留不足6tick，按键每条消费一次；客户端30Hz发送，Sequence由NetworkSession统一持有，不因重建门面重置。复活清旧代队列但序号不回退，断线撤销队列；视图按ActorId/Generation回收，不能把表现写回权威。已通过普通IL2CPP三独立进程移动/普攻验证；远端Catmull-Rom功能见下文，人工画面/键鼠手感、本地预测/校正及Dedicated构建仍未验收，不标记完整M3。
+- M3权威状态子步骤已接通：Server独立DotsCombatWorld按60Hz网络batch逐tick推进，真实连接分配Player，断线通过独立cleanup退场；完整ActorState经ghost送到Client。当前v5采用OwnerPredicted，本地预测组件独立于权威State，其他玩家/NPC插值，NPC owner为-1。重连复用槽位并换Generation/Epoch。角色判断用world.IsServer()/IsClient()，WorldFlags含共享Live位，不能以非零按位结果判断。
+- M3输入/灰盒表现已接通：用户2026-10-30确认A，生产门面从RPC迁为ICommandData。客户端30Hz提交意图，邮箱8条，GhostInputSystemGroup按InputTargetTick写64槽历史；Server显式CommandTarget绑定实际连接角色并逐子tick消费。原始OriginTick不刷新，移动保留不足6tick，首次按键最多120tick；Sequence归NetworkSession，换代不回退。兼容RPC仅保留安全/迁移回归，同一角色一旦选定来源则拒绝另一来源，断线重置。视图按Id/Generation回收，不写权威State；人工手感和Dedicated构建仍待验收，不标记完整M3。
 - M3事件子步骤已接通：事件在参考/DOTS产生时记录双方Generation，Server逐子tick收集，每连接Sequence配合SessionId/Epoch经可靠RPC交付并累计Ack。outbox/inbox容量512，发送窗口32；未确认超过600模拟tick或过载明确断开，不提供跨重连持久交付。表现保留最多128条、120tick，匹配目标生命与快照tick后交给视图，旧生命不影响新角色。2026-10-30完整EditMode485/485、PlayMode54/54及普通IL2CPP三独立进程事件/Ack闭环通过；Native直接覆盖动作事件，Hit/Died/Respawned由真实UDP PlayMode验证，弱网/容量仍未验收。
-- M3输入确认已接通：CombatGhostState随权威State复制LastInputSequence/LastInputTick，ghost名称v2，Client/Server需同步更新。确认表示实际消费及其tick，不是接收、技能成功或每条旧输入成功的累计证明；移动保持不重打时间，Publish在Step后读取并按当前Generation刷新，复活立即清零而连接highWater不回退。NetworkActorSnapshot仅给本地角色暴露确认，远端接口值归零但网络字段不保密。2026-10-30相关EditMode24/24、完整PlayMode60/60及普通IL2CPP三独立进程确认通过，证据见docs/development/input-acknowledgement-verification.md。仍未实现本地输入历史/tick映射/预测校正，不能仅凭最后确认重演所有输入。
+- M3输入确认已接通：CombatGhostState随权威State复制LastInputSequence/LastInputTick，当前ghost为v5，Client/Server需同步更新。确认表示实际消费及其tick，不是接收、技能成功或每条旧输入成功的累计证明；移动保持不重打时间，Publish在Step后读取并按当前Generation刷新，复活立即清零而连接highWater不回退。NetworkActorSnapshot仅给本地角色暴露确认，远端接口值归零但网络字段不保密。原确认验证见docs/development/input-acknowledgement-verification.md；当前回放使用真实Command历史与时间锚点，不能仅凭最后确认重演所有输入。
+- M3本地预测功能已接通：CombatPredictedState由Netcode备份/快照恢复，Client在PredictedSimulationSystemGroup仅对本地Simulate实体复用ActorTick。完整tick回放最多4步，partial tick保持；resolver的HighWater参与恢复，不预测伤害或复活。视图/相机消费预测State，HUD、事件和ObservedTick读独立权威State。时间映射有256tick边界，按同份快照网络/战斗锚点换算，不能用墙钟或假设起点相同。2026-10-30完整EditMode557/557、PlayMode63/63、后补生命周期相关3/3及普通Release IL2CPP三进程预测/重演/20米误差恢复通过，证据见docs/development/local-prediction-verification.md。弱网、传送、手感和容量仍待验收，未取得有效独立审查。
 - 引入依赖前检查平台、IL2CPP/AOT、许可、维护状态和打包可行性；不同时引入职责重叠的框架。
 - 公共接口或数据协议变更前搜索全部调用方，列出影响与兼容策略；外部输入必须做边界检查。
 
@@ -63,7 +64,7 @@
 - 缓存和对象池设置容量、超时及淘汰规则；磁滞不能成为无限保留实体或资源的理由。
 
 ## 网络平滑与 Interest Management
-- M3远端平滑已接通：读取NfE1.14.3既有有界快照历史，复用InterpolationTick/Fraction，不叠加第二层延迟；槽头4字节tick的版本耦合适配集中在Netcode143SnapshotHistory，升级包必须复验。RemoteSmoothingSystem在Client Presentation主线程串行解码，按SessionId/ActorId/Generation筛选，姿态只给远端视图，不回写ghost或本地输入/HUD。四点非均匀时间Catmull-Rom限制过冲，缺样线性/保持，外推最多3tick和0.5米。2026-10-30完整EditMode515/515、完整PlayMode55/55、后补断线重入2/2及普通Release IL2CPP三进程通过；具体证据见docs/development/remote-smoothing-verification.md。未取得有效独立审查；本地预测/校正、弱网视觉与容量仍未验收。
+- M3远端平滑已接通：读取NfE1.14.3既有有界快照历史，复用InterpolationTick/Fraction，不叠加第二层延迟；槽头4字节tick的版本耦合适配集中在Netcode143SnapshotHistory，升级包必须复验。RemoteSmoothingSystem在Client Presentation主线程串行解码，按SessionId/ActorId/Generation筛选，姿态只给远端视图，不回写ghost或本地输入/HUD。四点非均匀时间Catmull-Rom限制过冲，缺样线性/保持，外推最多3tick和0.5米。2026-10-30完整EditMode515/515、完整PlayMode55/55、后补断线重入2/2及普通Release IL2CPP三进程通过；具体证据见docs/development/remote-smoothing-verification.md。随后本地预测验证仍覆盖远端平滑；弱网视觉与容量未验收，未取得有效独立审查。
 - 快照带服务器时间戳、序列及实体生命周期标识；处理时钟偏移、乱序、重复、过期包与重连。
 - Jitter Buffer 容量有上限；插值延迟、欠载和溢出策略可配置并记录指标。
 - Catmull-Rom 按时间戳选择样本和归一化时间；不等间隔快照不能一律当成固定 tick。

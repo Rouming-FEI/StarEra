@@ -1,9 +1,22 @@
 param(
+    [ValidateSet('Ordinary', 'Dedicated')][string]$ServerTarget = 'Ordinary',
     [string]$ProjectPath = (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent),
     [ValidateRange(15, 120)][int]$TimeoutSeconds = 60,
     [string]$RunId = ('udp-' + (Get-Date -Format 'yyyyMMdd-HHmmss-ffff'))
 )
 $ErrorActionPreference = 'Stop'
+function Read-NetworkRuntimeBuildProof([string]$Text, [string]$Role, [bool]$Dedicated, $Report) {
+    $taskTarget = if ($Dedicated) { 'Server' } else { 'Player' }
+    $taskMatch = [regex]::Match($Text,
+        '\[StarEra.Network\] BUILD dedicated=(True|False) world=(Server|Client) graphics=(\w+)')
+    if ($Report.target -cne 'StandaloneWindows64' -or $Report.subtarget -cne $taskTarget -or
+        -not $taskMatch.Success -or $taskMatch.Groups[1].Value -cne "$Dedicated" -or
+        $taskMatch.Groups[2].Value -cne $Role -or
+        ($Dedicated -and ($Role -cne 'Server' -or $taskMatch.Groups[3].Value -cne 'Null'))) {
+        throw 'Runtime compile target, World or graphics device differs from the expected build.'
+    }
+    return [ordered]@{ dedicated=$Dedicated; world=$Role; graphics=$taskMatch.Groups[3].Value }
+}
 function Read-NetworkPredictionProof([string]$Text, [string]$SessionId, [string]$Epoch) {
     $taskMatch = [regex]::Match($Text, '\[StarEra.Network\] PREDICTION passed=True steps=(\d+) repeated=(\d+)' +
         ' commandSlots=(\d+) restored=True tick=(\d+) authoritativeTick=(\d+) networkTick=(\d+) session=(\d+) epoch=(\d+)')
@@ -98,13 +111,19 @@ Assert-BenchmarkReleaseBuildReport $taskReport
 $taskFingerprint = Get-BenchmarkBuildFingerprint $taskBuild
 $taskSource = Read-BenchmarkJson (Join-Path $taskBuild 'build-source.json')
 Assert-NetworkBuildProvenance $taskSource $taskReport $taskFingerprint
+$taskServerBuild = if ($ServerTarget -eq 'Dedicated') { Join-Path $taskProject 'Builds/WindowsServerRelease' } else { $taskBuild }
+$taskServerReport = Read-BenchmarkJson (Join-Path $taskServerBuild 'build-summary.json')
+Assert-BenchmarkReleaseBuildReport $taskServerReport
+$taskServerFingerprint = Get-BenchmarkBuildFingerprint $taskServerBuild
+$taskServerSource = Read-BenchmarkJson (Join-Path $taskServerBuild 'build-source.json')
+Assert-NetworkBuildProvenance $taskServerSource $taskServerReport $taskServerFingerprint
 $taskOutput = Join-Path $taskProject ('Builds/NetworkRuns/' + $RunId)
 if (Test-Path -LiteralPath $taskOutput) { throw 'Run evidence already exists.' }
 New-Item -ItemType Directory -Path $taskOutput | Out-Null
 $taskPlayers = [Collections.Generic.List[object]]::new()
 $taskWatch = [Diagnostics.Stopwatch]::StartNew()
 
-function Start-NetworkParticipant([string]$Label, [string[]]$ModeArguments) {
+function Start-NetworkParticipant([string]$Label, [string[]]$ModeArguments, [string]$BuildPath) {
     $taskLog = Join-Path $taskOutput ($Label + '.log')
     $taskArgs = @($ModeArguments) + @('--network-smoke', '--network-timeout', "$TimeoutSeconds",
         '-batchmode', '-nographics', '-logFile', $taskLog)
@@ -112,7 +131,7 @@ function Start-NetworkParticipant([string]$Label, [string[]]$ModeArguments) {
         if ($_.Contains('"')) { throw 'Unexpected quote in Player argument.' }
         '"' + $_ + '"'
     })
-    $taskProcess = Start-Process -FilePath (Join-Path $taskBuild 'StarEra.exe') `
+    $taskProcess = Start-Process -FilePath (Join-Path $BuildPath 'StarEra.exe') `
         -ArgumentList $taskQuoted -WindowStyle Hidden -PassThru
     $taskParticipant = [pscustomobject]@{ label=$Label; process=$taskProcess; log=$taskLog }
     $taskPlayers.Add($taskParticipant)
@@ -120,7 +139,8 @@ function Start-NetworkParticipant([string]$Label, [string[]]$ModeArguments) {
 }
 
 try {
-    Start-NetworkParticipant 'server' @('--server', '--port', '0')
+    $taskServerArgs = if ($ServerTarget -eq 'Dedicated') { @('--port', '0') } else { @('--server', '--port', '0') }
+    Start-NetworkParticipant 'server' $taskServerArgs $taskServerBuild
     $taskServer = $taskPlayers[0]
     $taskReady = $null
     while ($taskWatch.Elapsed.TotalSeconds -lt 30) {
@@ -136,11 +156,11 @@ try {
     }
     if (-not $taskReady -or -not $taskReady.Success) { throw 'Server READY timeout.' }
     $taskPort = [ushort]$taskReady.Groups[1].Value
-    if ($taskPort -eq 0 -or $taskReady.Groups[2].Value -cne $taskReport.buildGuid) { throw 'Server build or port mismatch.' }
+    if ($taskPort -eq 0 -or $taskReady.Groups[2].Value -cne $taskServerReport.buildGuid) { throw 'Server build or port mismatch.' }
     $taskSessionId = $taskReady.Groups[3].Value
     if ([ulong]$taskSessionId -eq 0) { throw 'Invalid server session identity.' }
-    Start-NetworkParticipant 'client-a' @('--connect', '127.0.0.1', '--port', "$taskPort")
-    Start-NetworkParticipant 'client-b' @('--connect', '127.0.0.1', '--port', "$taskPort")
+    Start-NetworkParticipant 'client-a' @('--connect', '127.0.0.1', '--port', "$taskPort") $taskBuild
+    Start-NetworkParticipant 'client-b' @('--connect', '127.0.0.1', '--port', "$taskPort") $taskBuild
     while ($taskWatch.Elapsed.TotalSeconds -lt $TimeoutSeconds + 45) {
         $taskRunning = 0
         foreach ($taskParticipant in $taskPlayers) {
@@ -171,6 +191,7 @@ foreach ($taskParticipant in $taskPlayers) {
     }
     if ($taskText -match '\[StarEra.Runtime\]') { throw 'Online Player started the offline encounter.' }
     if ($taskParticipant.label -eq 'server') {
+        $taskServerRuntime = Read-NetworkRuntimeBuildProof $taskText 'Server' ($ServerTarget -eq 'Dedicated') $taskServerReport
         if ($taskText -notmatch '\[StarEra.Network\] SMOKE passed=True role=Server reason=two_clients_left joined=2 left=2 active=0 peak=2 rejected=0') {
             throw 'Server did not prove two simultaneous accepted clients and two departures.'
         }
@@ -194,6 +215,7 @@ foreach ($taskParticipant in $taskPlayers) {
         throw 'Client identities are invalid, duplicated or belong to another server session.'
     }
     $taskClientProofs += [ordered]@{
+        runtime=(Read-NetworkRuntimeBuildProof $taskText 'Client' $false $taskReport)
         label=$taskParticipant.label; processId=$taskParticipant.process.Id; networkId=$taskNetworkId
         sessionId=$taskClientSession; connectionEpoch=$taskEpoch; log=$taskParticipant.log
         combat=(Read-NetworkCombatProof $taskText 'Client' $taskSessionId $taskEpoch)
@@ -205,14 +227,18 @@ foreach ($taskParticipant in $taskPlayers) {
 }
 if ($taskClientProofs.Count -ne 2) { throw 'Exactly two independent clients are required.' }
 $null = Assert-BenchmarkBuildFingerprint $taskBuild $taskFingerprint
+$null = Assert-BenchmarkBuildFingerprint $taskServerBuild $taskServerFingerprint
 Write-BenchmarkJsonNew (Join-Path $taskOutput 'runner-validation.json') ([ordered]@{
     passed=$true; buildGuid=$taskReport.buildGuid; fingerprint=$taskFingerprint.fingerprint
     hashes=$taskFingerprint.hashes; sourceRevision=$taskSource.sourceRevision
     serverProcessId=$taskServer.process.Id; sessionId=$taskSessionId; port=$taskPort
+    serverTarget=$ServerTarget
+    serverBuild=[ordered]@{ buildGuid=$taskServerReport.buildGuid; fingerprint=$taskServerFingerprint.fingerprint
+        hashes=$taskServerFingerprint.hashes; sourceRevision=$taskServerSource.sourceRevision; runtime=$taskServerRuntime }
     serverCombat=$taskServerCombat
     serverInput=$taskServerInput
     serverEvents=$taskServerEvents
     clients=$taskClientProofs; elapsedSeconds=$taskWatch.Elapsed.TotalSeconds
-    scope='Three ordinary Windows IL2CPP processes, full Client Worlds, headless UDP with tick Command inputs, acknowledgements, local prediction/replay and snapshot correction, reliable events and remote smoothing; not Dedicated Server, weak-network visual or performance validation.'
+    scope="$ServerTarget Server plus two ordinary Windows IL2CPP Clients; local headless UDP, Command/ack, prediction/replay/correction, reliable events and remote smoothing; not weak-network visual, capacity or performance validation."
 })
 Write-Output "Native UDP smoke: PASS; participants=3; joined=2; left=2; output=$taskOutput"

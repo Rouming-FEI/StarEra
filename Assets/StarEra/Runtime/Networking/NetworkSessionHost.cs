@@ -32,6 +32,13 @@ namespace StarEra.Networking
 #else
             const string backend = "Mono";
 #endif
+#if UNITY_SERVER
+            const bool dedicated = true;
+#else
+            const bool dedicated = false;
+#endif
+            string world = session.World.IsServer() ? "Server" : session.World.IsClient() ? "Client" : "Other";
+            Debug.Log($"[StarEra.Network] BUILD dedicated={dedicated} world={world} graphics={SystemInfo.graphicsDeviceType}");
             int port = options.Role == NetworkRole.Server ? session.BoundPort : options.Port;
             Debug.Log($"[StarEra.Network] READY role={options.Role} port={port} transport=UDP backend={backend} guid={Application.buildGUID} protocol={options.ProtocolVersion} session={session.Status.SessionId}");
         }

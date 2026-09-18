@@ -11,7 +11,12 @@ namespace StarEra
             AutoConnectPort = 0;
             try
             {
-                var options = NetworkLaunchOptions.Parse(System.Environment.GetCommandLineArgs());
+#if UNITY_SERVER
+                const bool dedicatedServer = true;
+#else
+                const bool dedicatedServer = false;
+#endif
+                var options = NetworkLaunchOptions.Parse(System.Environment.GetCommandLineArgs(), dedicatedServer);
                 if (options.Role != NetworkRole.Offline)
                 {
                     NetworkEntry.Start(options, StarEra.Client.GameExit.Request);

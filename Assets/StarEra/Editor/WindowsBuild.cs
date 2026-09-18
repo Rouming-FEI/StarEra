@@ -3,6 +3,7 @@ using System.IO;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 
 namespace StarEra.Editor
@@ -13,7 +14,8 @@ namespace StarEra.Editor
         private sealed class Evidence
         {
             public string result, backend, target, unity, quality, duration;
-            public string buildGuid, cppConfiguration, codeGeneration;
+            public string buildGuid, cppConfiguration, codeGeneration, subtarget;
+            public string[] scenes;
             public int errors, warnings;
             public ulong bytes;
             public bool development, frameTimingStats;
@@ -21,22 +23,37 @@ namespace StarEra.Editor
 
         public static void Build() => BuildPlayer(true);
         public static void BuildRelease() => BuildPlayer(false);
+        public static void BuildServerRelease() => BuildPlayer(false, true);
 
-        private static void BuildPlayer(bool development)
+        public static void PrepareServerScene()
+        {
+            const string path = "Assets/StarEra/Scenes/DedicatedServer.unity";
+            var scene = File.Exists(path) ? EditorSceneManager.OpenScene(path, OpenSceneMode.Single)
+                : EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            if (scene.rootCount != 0) throw new InvalidOperationException("Dedicated Server scene must be empty.");
+            if (!EditorSceneManager.SaveScene(scene, path)) throw new IOException("Cannot save Dedicated Server scene.");
+            AssetDatabase.SaveAssets();
+            Debug.Log("[StarEra.Build] Dedicated Server scene verified: " + path);
+        }
+
+        private static void BuildPlayer(bool development, bool server = false)
         {
             try
             {
-                const string scene = "Assets/StarEra/Scenes/GrayboxCombat.unity";
-                if (!File.Exists(scene)) throw new FileNotFoundException("Graybox scene missing", scene);
-                PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, ScriptingImplementation.IL2CPP);
-                PlayerSettings.SetIl2CppCompilerConfiguration(NamedBuildTarget.Standalone, Il2CppCompilerConfiguration.Release);
-                PlayerSettings.SetIl2CppCodeGeneration(NamedBuildTarget.Standalone, Il2CppCodeGeneration.OptimizeSpeed);
+                string scene = server ? "Assets/StarEra/Scenes/DedicatedServer.unity" : "Assets/StarEra/Scenes/GrayboxCombat.unity";
+                if (!File.Exists(scene)) throw new FileNotFoundException("Build scene missing; run its preparation entry first.", scene);
+                if (server && EditorSceneManager.OpenScene(scene, OpenSceneMode.Single).rootCount != 0)
+                    throw new InvalidOperationException("Dedicated Server scene must be empty.");
+                var namedTarget = server ? NamedBuildTarget.Server : NamedBuildTarget.Standalone;
+                PlayerSettings.SetScriptingBackend(namedTarget, ScriptingImplementation.IL2CPP);
+                PlayerSettings.SetIl2CppCompilerConfiguration(namedTarget, Il2CppCompilerConfiguration.Release);
+                PlayerSettings.SetIl2CppCodeGeneration(namedTarget, Il2CppCodeGeneration.OptimizeSpeed);
                 PlayerSettings.defaultScreenWidth = 1920;
                 PlayerSettings.defaultScreenHeight = 1080;
                 PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
                 PlayerSettings.productName = "StarEra";
                 PlayerSettings.enableFrameTimingStats = true;
-                string folder = development ? "Builds/Windows" : "Builds/WindowsRelease";
+                string folder = server ? "Builds/WindowsServerRelease" : development ? "Builds/Windows" : "Builds/WindowsRelease";
                 Directory.CreateDirectory(folder);
                 var preloadedAssets = PlayerSettings.GetPreloadedAssets();
                 BuildReport report;
@@ -47,6 +64,7 @@ namespace StarEra.Editor
                         scenes = new[] { scene },
                         locationPathName = folder + "/StarEra.exe",
                         target = BuildTarget.StandaloneWindows64,
+                        subtarget = (int)(server ? StandaloneBuildSubtarget.Server : StandaloneBuildSubtarget.Player),
                         options = development ? BuildOptions.Development : BuildOptions.None
                     });
                 }
@@ -62,12 +80,13 @@ namespace StarEra.Editor
                     result = summary.result.ToString(), errors = summary.totalErrors,
                     warnings = summary.totalWarnings, bytes = summary.totalSize,
                     target = summary.platform.ToString(), unity = Application.unityVersion,
-                    backend = PlayerSettings.GetScriptingBackend(NamedBuildTarget.Standalone).ToString(),
-                    quality = "Balanced (selected at runtime)", duration = summary.totalTime.ToString(),
+                    backend = PlayerSettings.GetScriptingBackend(namedTarget).ToString(),
+                    subtarget = summary.GetSubtarget<StandaloneBuildSubtarget>().ToString(), scenes = new[] { scene },
+                    quality = server ? "Dedicated Server" : "Balanced (selected at runtime)", duration = summary.totalTime.ToString(),
                     development = development, frameTimingStats = PlayerSettings.enableFrameTimingStats,
                     buildGuid = summary.guid.ToString(),
-                    cppConfiguration = PlayerSettings.GetIl2CppCompilerConfiguration(NamedBuildTarget.Standalone).ToString(),
-                    codeGeneration = PlayerSettings.GetIl2CppCodeGeneration(NamedBuildTarget.Standalone).ToString()
+                    cppConfiguration = PlayerSettings.GetIl2CppCompilerConfiguration(namedTarget).ToString(),
+                    codeGeneration = PlayerSettings.GetIl2CppCodeGeneration(namedTarget).ToString()
                 };
                 string json = JsonUtility.ToJson(evidence, true);
                 File.WriteAllText(folder + "/build-summary.json", json);

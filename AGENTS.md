@@ -14,7 +14,7 @@
 - 先以占位角色、简化地形和基础表现制作灰盒原型，贯通战斗、联机与流式加载；接入真实模型和动画后必须重新测量性能，灰盒结果不能代表最终美术负载下的表现。
 - 包含真实服务端与多个客户端连接；本地机器人测试不能替代真实网络测试。
 - 首阶段客户端仅面向 Windows PC，采用键鼠操作；移动端不纳入本阶段验收。
-- 战斗服务端采用 Unity Dedicated Server；主工程已锁定Netcode for Entities 1.14.3 + Unity Transport 2.6.0。真实UDP、握手、权威状态、Command输入、可靠事件、本地预测/快照纠偏及远端平滑已通过普通Windows IL2CPP服务端模式加两个独立Client进程的headless功能验证；具体边界见下方M3条目。弱网、容量和人工手感未验收，Dedicated Server构建模块尚待补齐。
+- 战斗服务端采用 Unity Dedicated Server；主工程已锁定Netcode for Entities 1.14.3 + Unity Transport 2.6.0。2026-10-31已完成Windows Dedicated Server与两个独立普通IL2CPP Client的本机headless功能验证，覆盖真实UDP、握手、权威状态、Command/确认、可靠事件、预测纠偏及远端平滑；普通Player服务端模式回归也通过。弱网、容量和人工手感未验收，不标记完整M3。
 - 同步降频接受按空间/移动状态分组，再按观察者调整优先级；不要求逐实体逐观察者独立固定频率。框架版本升级必须重跑快照适配与分组调度验证。
 - 战斗采用第三人称视角、WASD 移动和鼠标控制镜头，包含普攻、技能及闪避，首阶段以 PVE 为主。
 - 首阶段容量目标为同一区域 32 个玩家连接、200–500 个同屏总实体；总实体包括玩家、怪物及召唤物。这是待验证目标，不代表已经达到。
@@ -34,14 +34,15 @@
 - 用户于 2026-10-13 确认统一快照时序：AI 读取 tick 开始状态，动作/移动独立更新，伤害按攻击者及目标稳定 ID 顺序结算。参考与 DOTS 后端共享该规则，不能让 AI 读到部分已更新状态。
 - 使用 API 前核对当前安装版本及官方文档；依赖使用固定版本并维护 manifest 与 lock 文件。
 - 主工程已锁定 Entities 1.4.4、Burst 1.8.28、Collections 2.6.4、Netcode for Entities 1.14.3与Transport 2.6.0；不能把DOTS后端验证或网络依赖安装当成权威联机或性能验收。
-- 默认离线入口由项目bootstrap关闭自动连接并回退到Entities原Game World初始化；--server/--connect显式创建网络World，在线场景停用旧本地战斗controller，Client用独立NetworkCombatController复用输入、相机及只读HUD，Server保持无本地输入/相机/HUD。保持离线灰盒、benchmark和既有DOTS World隔离；bootstrap显式标注Preserve，当前状态与输入路径已通过普通IL2CPP，后续新路径仍须实际Player验证。
+- 普通Player默认离线，由项目bootstrap关闭自动连接并回退到Entities原Game World初始化；--server/--connect显式创建网络World。Dedicated构建默认Server，不回退离线。在线灰盒场景停用旧本地战斗controller，Client用独立NetworkCombatController复用输入、相机及只读HUD，Server保持无本地输入/相机/HUD。保持离线灰盒、benchmark和既有DOTS World隔离；bootstrap显式标注Preserve，当前路径已通过普通与Dedicated IL2CPP，后续新路径仍须实际Player验证。
 - 连接身份使用Server SessionId与单调ConnectionEpoch，NetworkId取自真实连接；这些都不能直接充当ActorId或恢复凭证。错向RPC必须消费并拒绝，同连接重复Join保持幂等；战斗接入另行建立所有权、Generation及退场槽位规则。
 - 模拟层已支持RetireActor(id, generation)和退场槽位复用：Actors/ActorCount/EntityCount仍包含已分配的退场槽，不压缩Id-1索引；复用推进Generation并重置状态，耗尽代次不回绕。DOTS有排队tick、Job或复制读者时不能修改槽位。网络接入必须从实际SourceConnection读取该连接的Epoch，不能使用服务端全局最新Epoch代替；角色分配、输入校验与断线撤权已接通。
 - M3权威状态子步骤已接通：Server独立DotsCombatWorld按60Hz网络batch逐tick推进，真实连接分配Player，断线通过独立cleanup退场；完整ActorState经ghost送到Client。当前v5采用OwnerPredicted，本地预测组件独立于权威State，其他玩家/NPC插值，NPC owner为-1。重连复用槽位并换Generation/Epoch。角色判断用world.IsServer()/IsClient()，WorldFlags含共享Live位，不能以非零按位结果判断。
-- M3输入/灰盒表现已接通：用户2026-10-30确认A，生产门面从RPC迁为ICommandData。客户端30Hz提交意图，邮箱8条，GhostInputSystemGroup按InputTargetTick写64槽历史；Server显式CommandTarget绑定实际连接角色并逐子tick消费。原始OriginTick不刷新，移动保留不足6tick，首次按键最多120tick；Sequence归NetworkSession，换代不回退。兼容RPC仅保留安全/迁移回归，同一角色一旦选定来源则拒绝另一来源，断线重置。视图按Id/Generation回收，不写权威State；人工手感和Dedicated构建仍待验收，不标记完整M3。
+- M3输入/灰盒表现已接通：用户2026-10-30确认A，生产门面从RPC迁为ICommandData。客户端30Hz提交意图，邮箱8条，GhostInputSystemGroup按InputTargetTick写64槽历史；Server显式CommandTarget绑定实际连接角色并逐子tick消费。原始OriginTick不刷新，移动保留不足6tick，首次按键最多120tick；Sequence归NetworkSession，换代不回退。兼容RPC仅保留安全/迁移回归，同一角色一旦选定来源则拒绝另一来源，断线重置。视图按Id/Generation回收，不写权威State；人工手感仍待验收，Dedicated验证见下方条目，不标记完整M3。
 - M3事件子步骤已接通：事件在参考/DOTS产生时记录双方Generation，Server逐子tick收集，每连接Sequence配合SessionId/Epoch经可靠RPC交付并累计Ack。outbox/inbox容量512，发送窗口32；未确认超过600模拟tick或过载明确断开，不提供跨重连持久交付。表现保留最多128条、120tick，匹配目标生命与快照tick后交给视图，旧生命不影响新角色。2026-10-30完整EditMode485/485、PlayMode54/54及普通IL2CPP三独立进程事件/Ack闭环通过；Native直接覆盖动作事件，Hit/Died/Respawned由真实UDP PlayMode验证，弱网/容量仍未验收。
 - M3输入确认已接通：CombatGhostState随权威State复制LastInputSequence/LastInputTick，当前ghost为v5，Client/Server需同步更新。确认表示实际消费及其tick，不是接收、技能成功或每条旧输入成功的累计证明；移动保持不重打时间，Publish在Step后读取并按当前Generation刷新，复活立即清零而连接highWater不回退。NetworkActorSnapshot仅给本地角色暴露确认，远端接口值归零但网络字段不保密。原确认验证见docs/development/input-acknowledgement-verification.md；当前回放使用真实Command历史与时间锚点，不能仅凭最后确认重演所有输入。
 - M3本地预测功能已接通：CombatPredictedState由Netcode备份/快照恢复，Client在PredictedSimulationSystemGroup仅对本地Simulate实体复用ActorTick。完整tick回放最多4步，partial tick保持；resolver的HighWater参与恢复，不预测伤害或复活。视图/相机消费预测State，HUD、事件和ObservedTick读独立权威State。时间映射有256tick边界，按同份快照网络/战斗锚点换算，不能用墙钟或假设起点相同。2026-10-30完整EditMode557/557、PlayMode63/63、后补生命周期相关3/3及普通Release IL2CPP三进程预测/重演/20米误差恢复通过，证据见docs/development/local-prediction-verification.md。弱网、传送、手感和容量仍待验收，未取得有效独立审查。
+- M3 Dedicated构建已接通：WindowsBuild.BuildServerRelease使用NamedBuildTarget.Server与显式Server子目标，输出Builds/WindowsServerRelease，场景DedicatedServer.unity为空；普通Player显式Player子目标，目录独立。UNITY_SERVER默认Server角色，拒绝Client/离线模式，默认loopback监听，远端部署须显式配置--listen。构建报告用GetSubtarget<T>()核验实际子目标；runner分别保存并复核两端GUID、来源和指纹，不要求GUID相同。2026-10-31启动规则17/17、会话PlayMode6/6及Dedicated/Ordinary各三进程闭环通过，证据见docs/development/dedicated-server-verification.md。服务端全局资源裁剪、远程部署、弱网、容量与人工手感未验收，未取得有效独立审查。下一步推进AOI/Interest。
 - 引入依赖前检查平台、IL2CPP/AOT、许可、维护状态和打包可行性；不同时引入职责重叠的框架。
 - 公共接口或数据协议变更前搜索全部调用方，列出影响与兼容策略；外部输入必须做边界检查。
 

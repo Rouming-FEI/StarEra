@@ -839,10 +839,13 @@ PlayerSettings:
   platformArchitecture: {}
   scriptingBackend:
     Android: 1
+    Server: 1
     Standalone: 1
   il2cppCompilerConfiguration:
+    Server: 1
     Standalone: 1
   il2cppCodeGeneration:
+    Server: 0
     Standalone: 0
   il2cppStacktraceInformation: {}
   managedStrippingLevel: {}

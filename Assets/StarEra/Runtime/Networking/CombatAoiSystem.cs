@@ -95,6 +95,15 @@ namespace StarEra.Networking
                 }
             int pairs = 0;
             using (var current = connections.ToEntityArray(Allocator.Temp))
+            {
+                // Release departed identities before admitting replacements at the observer limit.
+                foreach (var connection in current)
+                    if (!EntityManager.HasComponent<NetworkStreamRequestDisconnect>(connection)
+                        && !EntityManager.HasComponent<SessionJoinRejected>(connection)) live.Add(connection);
+                removed.Clear();
+                foreach (var pair in subscriptions) if (!live.Contains(pair.Key)) removed.Add(pair.Key);
+                foreach (var connection in removed) subscriptions.Remove(connection);
+                live.Clear();
                 foreach (var connection in current)
                 {
                     if (EntityManager.HasComponent<NetworkStreamRequestDisconnect>(connection)
@@ -124,6 +133,7 @@ namespace StarEra.Networking
                     // Ownership remains visible even when future spatial filters change.
                     AddRelevant(networkId, owner.ActorId, ref map, ref pairs);
                 }
+            }
             removed.Clear();
             foreach (var pair in subscriptions) if (!live.Contains(pair.Key)) removed.Add(pair.Key);
             foreach (var connection in removed) subscriptions.Remove(connection);

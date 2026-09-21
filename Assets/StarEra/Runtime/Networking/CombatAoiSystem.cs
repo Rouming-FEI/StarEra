@@ -103,15 +103,20 @@ namespace StarEra.Networking
                     var identity = EntityManager.GetComponentData<SessionConnection>(connection);
                     int networkId = EntityManager.GetComponentData<NetworkId>(connection).Value;
                     if (owner.Epoch != identity.ConnectionEpoch || owner.NetworkId != networkId
-                        || !tree.TryGet(owner.ActorId, out var point) || point.Generation != owner.Generation) continue;
+                        || !tree.TryGet(owner.ActorId, out var point)) continue;
+                    var ownedEntity = actorsById[owner.ActorId];
+                    var published = EntityManager.GetComponentData<CombatGhostState>(ownedEntity);
+                    if (published.OwnerEpoch != owner.Epoch || published.State.Kind != ActorKind.Player
+                        || !EntityManager.HasComponent<GhostOwner>(ownedEntity)
+                        || EntityManager.GetComponentData<GhostOwner>(ownedEntity).NetworkId != networkId) continue;
                     live.Add(connection);
                     if (!subscriptions.TryGetValue(connection, out var cache) || cache.Epoch != owner.Epoch
-                        || cache.ActorId != owner.ActorId || cache.Generation != owner.Generation)
+                        || cache.ActorId != owner.ActorId || cache.Generation != point.Generation)
                     {
                         if (subscriptions.Count >= MaxObservers && !subscriptions.ContainsKey(connection))
                             throw new InvalidOperationException("AOI observer capacity exceeded.");
                         subscriptions[connection] = cache = new Subscription { Epoch = owner.Epoch,
-                            ActorId = owner.ActorId, Generation = owner.Generation, Observer = NewObserver(settings) };
+                            ActorId = owner.ActorId, Generation = point.Generation, Observer = NewObserver(settings) };
                     }
                     cache.Observer.Update(clock.Tick, point, tree);
                     foreach (var target in cache.Observer.Current)

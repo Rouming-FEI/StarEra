@@ -49,6 +49,39 @@ namespace StarEra.Tests
             Assert.That(restored.SessionId, Is.EqualTo(server.Status.SessionId));
         }
 
+        [UnityTest]
+        public IEnumerator PublishedNewLifeRemainsRelevantBeforeConnectionMetadataCatchesUp()
+        {
+            using var server = NetworkSession.Start(NetworkLaunchOptions.Parse(new[] { "--server", "--port", "0" }));
+            using var client = Client(server.BoundPort);
+            yield return Wait(() => States(client).Count == 10, "Initial baseline missing.");
+            server.World.GetExistingSystemManaged<CombatServerSystem>().Enabled = false;
+            var previous = Owned(client);
+            var manager = server.World.EntityManager;
+            manager.CompleteAllTrackedJobs();
+            using (var query = manager.CreateEntityQuery(typeof(CombatGhostState), typeof(GhostOwner)))
+            using (var entities = query.ToEntityArray(Allocator.Temp))
+                foreach (var entity in entities)
+                {
+                    var ghost = manager.GetComponentData<CombatGhostState>(entity);
+                    if (ghost.State.Id != previous.State.Id) continue;
+                    ghost.State.Generation++;
+                    manager.SetComponentData(entity, ghost);
+                }
+            ulong before = AoiStatus(server).Tick;
+            yield return Wait(() => AoiStatus(server).Tick > before + 5, "AOI must advance independently.");
+            Assert.That(AoiStatus(server).Observers, Is.EqualTo(1),
+                "Publish advances Generation before connection metadata on a respawn tick; ownership must remain visible.");
+            Assert.That(AoiStatus(server).RelevantPairs, Is.EqualTo(10));
+            yield return Wait(() => Owned(client).State.Generation == previous.State.Generation + 1,
+                "Current owner baseline must carry the new life.");
+        }
+
+        private static CombatAoiStatus AoiStatus(NetworkSession server)
+        {
+            using var query = server.World.EntityManager.CreateEntityQuery(typeof(CombatAoiStatus));
+            return query.GetSingleton<CombatAoiStatus>();
+        }
         private static NetworkSession Client(ushort port) => NetworkSession.Start(NetworkLaunchOptions.Parse(
             new[] { "--connect", "127.0.0.1", "--port", port.ToString() }));
         private static List<CombatGhostState> States(NetworkSession session)

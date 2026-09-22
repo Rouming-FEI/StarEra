@@ -21,18 +21,18 @@ namespace StarEra.Tests
                 {
                     var connection = AddParticipant(manager, server.Status.SessionId, index);
                     if (index == 1) first = connection;
-            }
-            Advance(server, 100);
-            Assert.That(Status(manager).Observers, Is.EqualTo(32));
-            manager.RemoveComponent<NetworkStreamInGame>(first);
-            AddParticipant(manager, server.Status.SessionId, 33);
-            Advance(server, 101);
-            Assert.That(Status(manager).Observers, Is.EqualTo(32));
-            using var relevance = manager.CreateEntityQuery(typeof(GhostRelevancy));
-            Assert.That(relevance.GetSingleton<GhostRelevancy>().GhostRelevancySet.ContainsKey(
-                new RelevantGhostForConnection(1, 1)), Is.False, "Disconnected identities must not remain relevant.");
-            Assert.That(relevance.GetSingleton<GhostRelevancy>().GhostRelevancySet.ContainsKey(
-                new RelevantGhostForConnection(33, 33)), Is.True, "The replacement must retain ownership.");
+                }
+                Advance(server, 100);
+                Assert.That(Status(manager).Observers, Is.EqualTo(32));
+                manager.RemoveComponent<NetworkStreamInGame>(first);
+                AddParticipant(manager, server.Status.SessionId, 33);
+                Advance(server, 101);
+                Assert.That(Status(manager).Observers, Is.EqualTo(32));
+                using var relevance = manager.CreateEntityQuery(typeof(GhostRelevancy));
+                Assert.That(relevance.GetSingleton<GhostRelevancy>().GhostRelevancySet.ContainsKey(
+                    new RelevantGhostForConnection(1, 1)), Is.False, "Disconnected identities must not remain relevant.");
+                Assert.That(relevance.GetSingleton<GhostRelevancy>().GhostRelevancySet.ContainsKey(
+                    new RelevantGhostForConnection(33, 33)), Is.True, "The replacement must retain ownership.");
             }
             finally
             {

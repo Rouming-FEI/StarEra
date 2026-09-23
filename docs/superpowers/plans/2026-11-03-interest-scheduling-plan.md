@@ -22,33 +22,33 @@
 
 文件：Assets/StarEra/Runtime/Simulation/InterestPolicy.cs、Assets/StarEra/Tests/EditMode/InterestPolicyTests.cs。
 
-- [ ] 先添加可编译骨架和行为测试，观察距离/朝向/状态/优先级行为RED。
-- [ ] 实现参数验证、分组边界/移动/战斗磁滞、身份换代与tick拒绝倒退。
-- [ ] 使用当前actor的Position/PreviousPosition/Action/Health/ActionSequence；不从渲染姿态或客户端声明推断权威可见性。
-- [ ] 测试近处、远处移动/静止、背向、战斗提升、自己的组、age最终跨阈值、int边界和生命周期；GREEN后提交两逻辑文件与Unity meta。
+- [x] 先添加可编译骨架和行为测试，观察距离/朝向/状态/优先级行为RED。
+- [x] 实现参数验证、分组边界/移动/战斗磁滞、身份换代与tick拒绝倒退。
+- [x] 使用当前actor的Position/PreviousPosition/Action/Health/ActionSequence；不从渲染姿态或客户端声明推断权威可见性。
+- [x] 测试近处、远处移动/静止、背向、战斗提升、自己的组、age最终跨阈值、int边界和生命周期；GREEN后提交两逻辑文件与Unity meta。
 
 ## 任务2：Burst优先级与服务端接线
 
 文件：Networking/CombatInterestPriority.cs、Networking/CombatInterestSystem.cs、Networking/StarEra.Networking.asmdef。
 
-- [ ] 配置、shared分组、逐连接数据和批量函数集中适配；只为适配器程序集开启unsafe，不更改包源码。
-- [ ] 先写真实UDP计数测试：AOI内两个位置分组，两个观察者交换位置后更新次数优势互换；保持相关实体数。
-- [ ] 系统在AOI后/GhostSend前更新，配置MinDistanceScaledSendImportance并保留框架age；配置禁用或断线时清理缓存。
-- [ ] 只有分组变化时才SetSharedComponent，缓存不超过1024，连接数据取实际归属发布状态与Epoch；Native容器不跨World借用。
-- [ ] 分批编译验证并提交；验证实际Burst函数与IL2CPP裁剪路径。
+- [x] 配置、shared分组、逐连接数据和批量函数集中适配；只为适配器程序集开启unsafe，不更改包源码。
+- [x] 先写真实UDP计数测试：AOI内两个位置分组，两个观察者交换位置后更新次数优势互换；保持相关实体数。
+- [x] 系统在AOI后/GhostSend前更新，配置MinDistanceScaledSendImportance并保留框架age；配置禁用或断线时清理缓存。
+- [x] 只有分组变化时才SetSharedComponent，缓存不超过1024，连接数据取实际归属发布状态与Epoch；Native容器不跨World借用。
+- [x] 分批编译验证并提交；验证实际Burst函数与IL2CPP裁剪路径。
 
 ## 任务3：真实快照与回归
 
 文件：Tests/PlayMode/NetworkInterestTests.cs（必要辅助测试同目录）。
 
-- [ ] 先确认无接线时降频测试失败，再实现至GREEN。
-- [ ] 测量真实Client SnapshotData历史推进；近处更新多于远处，交换后反转，低优先级非零且实体不反复销毁。
-- [ ] 受控停用权威桥，仅测试夹具覆盖已发布状态：位置多次覆盖后降频快照包含当前最新值，可靠事件路径不变。
-- [ ] 测试静止转移动、活动组变化、身份/断线清理、禁用策略对照，运行相关回归；无新证据时不扩大性能矩阵。
-- [ ] 构建Server与Client Release IL2CPP，冻结源码，运行Dedicated三进程既有smoke。
+- [x] 先确认无接线时降频测试失败，再实现至GREEN。
+- [x] 测量真实Client SnapshotData历史推进；近处更新多于远处，交换后反转，低优先级非零且实体不反复销毁。
+- [x] 受控停用权威桥，仅测试夹具覆盖已发布状态：位置多次覆盖后降频快照包含当前最新值，可靠事件路径不变。
+- [x] 测试静止转移动、活动组变化、身份/断线清理、禁用策略对照，运行相关回归；无新证据时不扩大性能矩阵。
+- [x] 构建Server与Client Release IL2CPP，冻结源码，运行Dedicated三进程既有smoke。
 
 ## 任务4：记录
 
-- [ ] docs/development/interest-scheduling-verification.md记录RED/GREEN、真实快照计数、构建来源和未测项，AGENTS.md更新稳定约束。
-- [ ] 不将快照次数比解释为带宽节省比；32连接/200–500实体、字节对照、预算过载及弱网专项仍待总验收。
-- [ ] 每批1–2逻辑文件及时提交，核对模拟日期递增、剩余时槽和干净工作区；不推送或合并。
+- [x] docs/development/interest-scheduling-verification.md记录RED/GREEN、真实快照计数、构建来源和未测项，AGENTS.md更新稳定约束。
+- [x] 不将快照次数比解释为带宽节省比；32连接/200–500实体、字节对照、预算过载及弱网专项仍待总验收。
+- [x] 每批1–2逻辑文件及时提交，核对模拟日期递增、剩余时槽和干净工作区；不推送或合并。

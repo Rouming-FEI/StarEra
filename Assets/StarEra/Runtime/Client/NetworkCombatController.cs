@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using StarEra.Networking;
 using StarEra.Simulation;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 namespace StarEra.Client
 {
@@ -20,6 +19,7 @@ namespace StarEra.Client
         private CombatSceneController source;
         private CombatInput input;
         private double nextSend;
+        private ActorViewPool viewPool;
         private struct Binding { public ActorView View; public uint Generation; }
         public IReadOnlyList<ActorView> Views => ownedViews.AsReadOnly();
         public ActorState PlayerSnapshot { get; private set; }
@@ -28,6 +28,7 @@ namespace StarEra.Client
         public void Initialize(CombatSceneController source, NetworkSession session)
         {
             this.source = source;
+            viewPool = new ActorViewPool(gameObject.scene);
             client = new NetworkCombatClient(session);
             input = source.GetComponent<CombatInput>();
             input.enabled = true;
@@ -53,6 +54,7 @@ namespace StarEra.Client
         {
             if (client == null) return;
             if (!client.Read(snapshots)) { ReleaseViews(); return; }
+            viewPool.Trim(Time.unscaledTimeAsDouble);
             present.Clear();
             HasPlayer = false;
             foreach (var actor in snapshots)
@@ -66,12 +68,8 @@ namespace StarEra.Client
                     var template = actor.State.Kind == ActorKind.Player ? source.PlayerPrefab
                         : actor.State.Kind == ActorKind.Enemy ? source.EnemyPrefab : source.ElitePrefab;
                     if (template == null) continue;
-                    var view = Instantiate(template);
-                    view.transform.SetParent(null);
-                    SceneManager.MoveGameObjectToScene(view.gameObject, gameObject.scene);
+                    var view = viewPool.Rent(template, actor.State.Id, actor.State.Generation, Time.unscaledTimeAsDouble);
                     view.name = $"Online_{actor.State.Kind}_{actor.State.Id}_{actor.State.Generation}";
-                    view.Bind(actor.State.Id);
-                    view.gameObject.SetActive(true);
                     binding = new Binding { View = view, Generation = actor.State.Generation };
                     bindings[actor.State.Id] = binding;
                     ownedViews.Add(view);
@@ -89,6 +87,7 @@ namespace StarEra.Client
                     visual.Forward = actor.Presentation.Forward;
                 }
                 binding.View.Apply(visual, visualTick, 1);
+                binding.View.gameObject.SetActive(true);
                 if (!actor.IsLocal) continue;
                 HasPlayer = true;
                 PlayerSnapshot = actor.State;
@@ -123,13 +122,13 @@ namespace StarEra.Client
         {
             if (!bindings.TryGetValue(id, out var binding)) return;
             ownedViews.Remove(binding.View);
-            if (binding.View != null) Destroy(binding.View.gameObject);
+            viewPool.Return(binding.View, Time.unscaledTimeAsDouble);
             bindings.Remove(id);
         }
 
         private void ReleaseViews()
         {
-            foreach (var view in ownedViews) if (view != null) Destroy(view.gameObject);
+            viewPool?.Clear();
             ownedViews.Clear();
             bindings.Clear();
             HasPlayer = false;

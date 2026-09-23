@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using NUnit.Framework;
 using StarEra.Client;
+using StarEra.Simulation;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
@@ -88,6 +89,30 @@ namespace StarEra.Tests
             Assert.Throws<ArgumentOutOfRangeException>(() => pool.Trim(1));
             Assert.Throws<ArgumentOutOfRangeException>(() => pool.Trim(double.NaN));
             Assert.That(pool.CachedCount, Is.EqualTo(1));
+        }
+        [Test] public void RebindingClearsThePreviousActorsHitFlash()
+        {
+            var body = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var material = new Material(Shader.Find("HDRP/Lit"));
+            try
+            {
+                material.SetColor("_BaseColor", Color.blue);
+                var renderer = body.GetComponent<Renderer>();
+                renderer.sharedMaterial = material;
+                var view = body.AddComponent<ActorView>();
+                view.Body = renderer;
+                view.Bind(1);
+                view.Receive(new CombatEvent { Kind = CombatEventKind.Hit, Target = 1 });
+                view.ApplyFeedback(new ActorState { Id = 1 }, 0);
+                var block = new MaterialPropertyBlock();
+                renderer.GetPropertyBlock(block);
+                Assert.That(block.GetColor("_BaseColor"), Is.EqualTo(Color.white));
+                view.Bind(2);
+                view.ApplyFeedback(new ActorState { Id = 2 }, 0);
+                renderer.GetPropertyBlock(block);
+                Assert.That(block.GetColor("_BaseColor"), Is.EqualTo(Color.blue));
+            }
+            finally { UnityEngine.Object.Destroy(body); UnityEngine.Object.Destroy(material); }
         }
     }
 }

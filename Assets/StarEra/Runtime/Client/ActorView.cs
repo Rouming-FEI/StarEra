@@ -11,14 +11,25 @@ namespace StarEra.Client
         private MaterialPropertyBlock properties;
         private Color baseColor;
         private float flashUntil;
+        private bool colorInitialized;
 
-        private void Awake()
+        private void Awake() => InitializeProperties();
+        private void InitializeProperties()
         {
-            properties = new MaterialPropertyBlock();
+            if (properties == null) properties = new MaterialPropertyBlock();
+            if (colorInitialized || Body == null) return;
             baseColor = Body != null && Body.sharedMaterial != null
                 ? Body.sharedMaterial.GetColor("_BaseColor") : Color.white;
+            colorInitialized = true;
         }
-        public void Bind(int id) => ActorId = id;
+        public void Bind(int id)
+        {
+            InitializeProperties();
+            ActorId = id;
+            flashUntil = 0;
+            properties.Clear();
+            if (Body != null) Body.SetPropertyBlock(properties);
+        }
         public void Receive(CombatEvent value)
         {
             if (value.Kind == CombatEventKind.Hit && value.Target == ActorId) flashUntil = Time.unscaledTime + 0.15f;
@@ -36,6 +47,7 @@ namespace StarEra.Client
         }
         public void ApplyFeedback(ActorState actor, ulong tick)
         {
+            InitializeProperties();
             if (Body != null)
             {
                 if (Body.transform != transform)

@@ -10,12 +10,14 @@ namespace StarEra.Networking
 {
     public struct CombatAoiSettings : IComponentData
     {
-        public float EnterRadius, ExitRadius, MaxHeight;
-        public uint ExitDelayTicks;
+        public float EnterRadius, ExitRadius, MaxHeight, ThreatRadius;
+        public uint ExitDelayTicks, ThreatRetentionTicks;
         public static CombatAoiSettings Default => new CombatAoiSettings
-            { EnterRadius = 64, ExitRadius = 80, MaxHeight = 12, ExitDelayTicks = 30 };
+            { EnterRadius = 64, ExitRadius = 80, MaxHeight = 12, ExitDelayTicks = 30,
+                ThreatRadius = 256, ThreatRetentionTicks = 180 };
         internal bool Matches(CombatAoiSettings other) => EnterRadius == other.EnterRadius
-            && ExitRadius == other.ExitRadius && MaxHeight == other.MaxHeight && ExitDelayTicks == other.ExitDelayTicks;
+            && ExitRadius == other.ExitRadius && MaxHeight == other.MaxHeight && ExitDelayTicks == other.ExitDelayTicks
+            && ThreatRadius == other.ThreatRadius && ThreatRetentionTicks == other.ThreatRetentionTicks;
     }
     // Server-owned spatial metadata. Missing metadata explicitly means the current flat region 0, height 0.
     public struct CombatAoiSpace : IComponentData { public int Region; public float Height; }
@@ -38,6 +40,8 @@ namespace StarEra.Networking
             public int ActorId;
             public uint Generation;
             public AoiObserver Observer;
+            public CombatThreatCache Threats;
+            public readonly Dictionary<int, uint> Relevant = new Dictionary<int, uint>(Capacity);
         }
         private const int Capacity = 1024, MaxObservers = 32;
         private readonly AoiQuadtree tree = new AoiQuadtree(0, new float2(1024), Capacity);
@@ -49,6 +53,8 @@ namespace StarEra.Networking
         private EntityQuery actors, connections, relevancy, times, sessions;
         private Entity settingsEntity;
         private CombatAoiSettings previous;
+        private NetworkTick lastEventBatch;
+        internal NetworkTick UpdatedNetworkTick { get; private set; }
 
         protected override void OnCreate()
         {
@@ -72,6 +78,7 @@ namespace StarEra.Networking
             {
                 // Validate before discarding the current caches. Invalid configuration must fail visibly.
                 NewObserver(settings);
+                NewThreats(settings);
                 subscriptions.Clear(); previous = settings;
             }
             // The framework owns the map. Complete its previous readers before clear/capacity/write.
@@ -94,6 +101,9 @@ namespace StarEra.Networking
                     actorsById.Add(ghost.State.Id, entity);
                 }
             int pairs = 0;
+            var server = World.GetExistingSystemManaged<CombatServerSystem>();
+            IReadOnlyList<CombatEvent> events = server != null && server.EventBatchTick.IsValid
+                && server.EventBatchTick != lastEventBatch ? server.CapturedEvents : Array.Empty<CombatEvent>();
             using (var current = connections.ToEntityArray(Allocator.Temp))
             {
                 // Release departed identities before admitting replacements at the observer limit.
@@ -125,13 +135,25 @@ namespace StarEra.Networking
                         if (subscriptions.Count >= MaxObservers && !subscriptions.ContainsKey(connection))
                             throw new InvalidOperationException("AOI observer capacity exceeded.");
                         subscriptions[connection] = cache = new Subscription { Epoch = owner.Epoch,
-                            ActorId = owner.ActorId, Generation = point.Generation, Observer = NewObserver(settings) };
+                            ActorId = owner.ActorId, Generation = point.Generation, Observer = NewObserver(settings),
+                            Threats = NewThreats(settings) };
                     }
                     cache.Observer.Update(clock.Tick, point, tree);
+                    cache.Threats.Update(clock.Tick, point, tree, events);
+                    cache.Relevant.Clear();
                     foreach (var target in cache.Observer.Current)
+                    {
+                        cache.Relevant[target.Id] = target.Generation;
                         AddRelevant(networkId, target.Id, ref map, ref pairs);
+                    }
+                    foreach (var target in cache.Threats.Current)
+                    {
+                        cache.Relevant[target.Id] = target.Generation;
+                        AddRelevant(networkId, target.Id, ref map, ref pairs);
+                    }
                     // Ownership remains visible even when future spatial filters change.
                     AddRelevant(networkId, owner.ActorId, ref map, ref pairs);
+                    cache.Relevant[point.Id] = point.Generation;
                 }
             }
             removed.Clear();
@@ -140,6 +162,16 @@ namespace StarEra.Networking
             EntityManager.SetComponentData(relevancy.GetSingletonEntity(), relevance);
             EntityManager.SetComponentData(settingsEntity, new CombatAoiStatus
                 { Tick = clock.Tick, IndexedActors = tree.Count, Observers = subscriptions.Count, RelevantPairs = pairs });
+            UpdatedNetworkTick = time.ServerTick;
+            if (server != null) lastEventBatch = server.EventBatchTick;
+        }
+
+        internal bool AllowsEvent(Entity connection, CombatEvent value)
+        {
+            if (!subscriptions.TryGetValue(connection, out var cache)) return false;
+            if (value.Source == cache.ActorId || value.Target == cache.ActorId) return true;
+            return cache.Relevant.TryGetValue(value.Source, out uint source) && source == value.SourceGeneration
+                || cache.Relevant.TryGetValue(value.Target, out uint target) && target == value.TargetGeneration;
         }
 
         private void AddRelevant(int networkId, int actorId,
@@ -150,5 +182,7 @@ namespace StarEra.Networking
         }
         private static AoiObserver NewObserver(CombatAoiSettings value)
             => new AoiObserver(value.EnterRadius, value.ExitRadius, value.ExitDelayTicks, value.MaxHeight, Capacity);
+        private static CombatThreatCache NewThreats(CombatAoiSettings value)
+            => new CombatThreatCache(value.ThreatRetentionTicks, value.ThreatRadius, value.MaxHeight, value.ExitRadius);
     }
 }

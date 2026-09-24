@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using StarEra.Simulation;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.NetCode;
@@ -8,16 +9,50 @@ namespace StarEra.Networking
     public partial class CombatServerSystem
     {
         private readonly Dictionary<Entity, CombatEventOutbox> eventStreams = new Dictionary<Entity, CombatEventOutbox>();
+        private readonly List<CombatEvent> capturedEvents = new List<CombatEvent>(512);
+        internal IReadOnlyList<CombatEvent> CapturedEvents => capturedEvents;
+        internal NetworkTick EventBatchTick { get; private set; }
+        private bool eventsRouted = true;
         private int sentEvents, acknowledgedEvents, eventDisconnects;
 
+        private void BeginEventBatch(NetworkTick tick)
+        {
+            // A missing routing stage must fail explicitly instead of overwriting reliable events.
+            if (!eventsRouted && capturedEvents.Count != 0)
+                foreach (var pair in eventStreams) DisconnectEventStream(pair.Key);
+            capturedEvents.Clear(); eventsRouted = false; EventBatchTick = tick;
+        }
         private void CaptureEvents()
         {
-            foreach (var pair in eventStreams)
+            foreach (var value in combat.Events)
             {
-                if (!Connected(pair.Key)) continue;
-                foreach (var value in combat.Events)
-                    if (!pair.Value.TryAppend(value)) { DisconnectEventStream(pair.Key); break; }
+                if (capturedEvents.Count == 512)
+                {
+                    foreach (var pair in eventStreams) DisconnectEventStream(pair.Key);
+                    return;
+                }
+                capturedEvents.Add(value);
             }
+        }
+
+        internal void RouteEvents()
+        {
+            if (combat == null) return;
+            if (!eventsRouted)
+            {
+                foreach (var pair in eventStreams)
+                {
+                    if (!Connected(pair.Key)) continue;
+                    foreach (var value in capturedEvents)
+                        if (!pair.Value.TryAppend(value)) { DisconnectEventStream(pair.Key); break; }
+                }
+                eventsRouted = true;
+            }
+            FlushEvents();
+            var valueStatus = EntityManager.GetComponentData<CombatServerStatus>(status.GetSingletonEntity());
+            valueStatus.SentEvents = sentEvents; valueStatus.AcknowledgedEvents = acknowledgedEvents;
+            valueStatus.PendingEvents = PendingEventCount(); valueStatus.EventDisconnects = eventDisconnects;
+            EntityManager.SetComponentData(status.GetSingletonEntity(), valueStatus);
         }
 
         private void ReceiveEventAcks()

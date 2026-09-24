@@ -60,6 +60,7 @@ namespace StarEra.Networking
                         new float2(56 + index * 2, 74));
             }
             ReconcilePlayers();
+            BeginEventBatch(time.ServerTick);
             ReceiveInputs();
             ReceiveEventAcks();
             for (int step = 0; step < steps; step++)
@@ -77,7 +78,6 @@ namespace StarEra.Networking
                 CaptureEvents();
             }
             Publish(time.ServerTick);
-            FlushEvents();
             EntityManager.SetComponentData(status.GetSingletonEntity(), new CombatServerStatus
             {
                 Tick = combat.Tick, ActivePlayers = owners.Count, AllocatedSlots = combat.ActorCount,
@@ -85,6 +85,7 @@ namespace StarEra.Networking
                 SentEvents = sentEvents, AcknowledgedEvents = acknowledgedEvents,
                 PendingEvents = PendingEventCount(), EventDisconnects = eventDisconnects
             });
+            RouteEvents();
         }
 
         private bool Connected(Entity entity)

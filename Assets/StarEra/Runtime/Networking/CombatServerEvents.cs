@@ -38,13 +38,16 @@ namespace StarEra.Networking
         internal void RouteEvents()
         {
             if (combat == null) return;
+            var aoi = World.GetExistingSystemManaged<CombatAoiSystem>();
+            if (aoi == null || !EventBatchTick.IsValid || aoi.UpdatedNetworkTick != EventBatchTick) return;
             if (!eventsRouted)
             {
                 foreach (var pair in eventStreams)
                 {
                     if (!Connected(pair.Key)) continue;
                     foreach (var value in capturedEvents)
-                        if (!pair.Value.TryAppend(value)) { DisconnectEventStream(pair.Key); break; }
+                        if (aoi.AllowsEvent(pair.Key, value) && !pair.Value.TryAppend(value))
+                        { DisconnectEventStream(pair.Key); break; }
                 }
                 eventsRouted = true;
             }

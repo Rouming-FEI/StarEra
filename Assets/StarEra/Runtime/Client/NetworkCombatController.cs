@@ -28,7 +28,6 @@ namespace StarEra.Client
         public void Initialize(CombatSceneController source, NetworkSession session)
         {
             this.source = source;
-            viewPool = new ActorViewPool(gameObject.scene);
             client = new NetworkCombatClient(session);
             input = source.GetComponent<CombatInput>();
             input.enabled = true;
@@ -53,6 +52,9 @@ namespace StarEra.Client
         private void LateUpdate()
         {
             if (client == null) return;
+            // Awake can run before Unity marks a deserialized scene loaded.
+            if (!gameObject.scene.isLoaded) return;
+            if (viewPool == null) viewPool = new ActorViewPool(gameObject.scene);
             if (!client.Read(snapshots)) { ReleaseViews(); return; }
             viewPool.Trim(Time.unscaledTimeAsDouble);
             present.Clear();

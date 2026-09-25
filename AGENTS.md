@@ -59,7 +59,9 @@
 ## 四叉树 AOI 与缓存
 - M4网络AOI已接通：AoiQuadtree定深四叉树查询、AoiObserver按ActorId/Generation缓存磁滞，CombatAoiSystem在权威发布后、GhostSend前生成逐连接SetIsRelevant。当前索引0–1024米、1024实体/32观察者，默认进入64米/退出80米/连续越界30tick/高度差12米；CombatAoiSettings可替换距离、延迟和高度。当前灰盒默认区域0/高度0，CombatAoiSpace提供服务端空间元数据，未接地图区域管理。
 - AOI校验实际连接Entity/NetworkId/Epoch及发布角色归属；本地角色始终相关，发布状态先换代时不能用滞后连接Generation剔除自身。接纳新观察者前先清理断线缓存，避免满32缓存时替换误报超限。销毁/目标换代/区域或高度隔离立即清理，传送级观察者大位移重建；退出相关集合不退休权威实体。框架Ghost ID仅用于相关映射，不替代ActorId/Generation。
-- 框架拥有并释放GhostRelevancy Native map，修改前CompleteAllTrackedJobs是当前明确同步点，性能尚未验收。2026-10-31完整EditMode568/568、PlayMode68/68及Dedicated加两个普通IL2CPP Client的原生闭环通过；越界/回入/空间隔离与缓存清理由真实UDP PlayMode验证，原生smoke仅验证11实体初始场地兼容。证据见docs/development/network-aoi-verification.md，未取得有效独立审查。Interest分组降频/最新状态复制见下方条目；威胁保留、事件路由、带宽及表现对象池仍待接入，不标记完整M4。
+- 框架拥有并释放GhostRelevancy Native map，修改前CompleteAllTrackedJobs是当前明确同步点，性能尚未验收。2026-10-31完整EditMode568/568、PlayMode68/68及Dedicated加两个普通IL2CPP Client的原生闭环通过；越界/回入/空间隔离与缓存清理由真实UDP PlayMode验证，原生smoke仅验证11实体初始场地兼容。证据见docs/development/network-aoi-verification.md，未取得有效独立审查。后续Interest、威胁和视图缓存见当前条目；带宽、容量及弱网未验收，不标记完整M4。
+- M4命中保留与视图池已接通：CombatThreatCache按双方Id/Generation保存每观察者最多32项，默认180个AOI tick、最大256米；区域/高度隔离、换代、销毁和观察者大位移立即清理。只由本批真实Hit刷新，批次只消费一次。空间磁滞与威胁集合分别维护，不能用威胁无限扩大订阅。
+- ActorViewPool按模板复用并优先原生命，默认空闲64个/5秒超时/最早回收淘汰；活动视图由当前快照决定。退出隐藏，重入重绑/应用新姿态后显示，清理旧受击反馈；断线/禁用/销毁释放活动和空闲根对象及相机/HUD引用。场景反序列化的Awake中isLoaded可能为false，池延后至场景就绪后的LateUpdate创建；不能只用动态CreateScene测试替代实际LoadSceneAsync与原生启动。只缓存表现，不保留ghost、权威状态或插值历史；真实美术的动画/特效重置须另行扩展验证。
 - 四叉树负责空间候选查询，AOI 状态机负责订阅关系与磁滞；不要将树节点直接等同于玩家视野。
 - 进入半径小于退出半径，退出延迟可配置；先检查精确距离，再修改观察者集合。
 - 服务端网络 AOI 与客户端表现/资源 AOI 分开维护，可共享算法，不能互相替代。
@@ -70,7 +72,8 @@
 ## 网络平滑与 Interest Management
 - M4分组调度已接通：InterestPolicy按服务端位置/Forward近似朝向、活动和生命变化分档；默认16米格/2米边界、移动保持30tick、战斗提升12tick，近处24米/战斗档优先，远处移动/静止目标间隔3/12tick，朝向外乘2。CombatInterestGroup为服务端shared组件，仅变化时重分组；CombatInterestPriority的Burst批量回调按连接调整age优先级，再通过MinDistanceScaledSendImportance筛选。自己的组始终近处优先；朝向近似不等于相机视锥或遮挡。
 - 优先级保留正age并限制整数溢出；结构变化和过载可延迟刷新，不宣称任意负载下的最低固定频率。配置可禁用缩放阈值，每连接快照目标包长默认1200字节/范围256–1400，不等于Transport/可靠事件合计带宽硬上限。只在选中时复制当前覆盖式状态，不合并生成/销毁或可靠战斗事件，不通过频繁修改AOI实现降频；ghost v5协议与Client插值未改。
-- 2026-11-03完整EditMode574/574、PlayMode71/71及两端Release IL2CPP构建/Dedicated三进程通过。真实UDP PlayMode验证两个观察者交换位置后频率关系反转、低优先级继续更新、实体不退订、最新状态覆盖、静止转移动/受伤提升、禁用与连接清理；原生smoke只验证11实体近处兼容。证据见docs/development/interest-scheduling-verification.md。实际字节、容量、过载、威胁保留/事件路由、表现池及弱网仍未验收；未取得完整独立代码审查报告。
+- 2026-11-03完整EditMode574/574、PlayMode71/71及两端Release IL2CPP构建/Dedicated三进程通过。真实UDP PlayMode验证两个观察者交换位置后频率关系反转、低优先级继续更新、实体不退订、最新状态覆盖、静止转移动/受伤提升、禁用与连接清理；原生smoke只验证11实体近处兼容。证据见docs/development/interest-scheduling-verification.md。实际字节、容量、过载及弱网仍未验收；未取得完整独立代码审查报告。
+- M4事件路由已接通：权威桥保存最多512条逐子tick事件，AOI更新后由CombatEventRoutingSystem筛选，再分配每连接连续Sequence。自己的事件始终交付；其他事件任一端当前生命相关才交付，不合并可靠事件。捕获批次与AOI的NetworkTick必须一致，溢出或未交付批次被覆盖明确断开，不静默丢失。2026-11-03完整EditMode583/583、场景启动修复后完整PlayMode82/82，两端Release IL2CPP构建及Dedicated三进程smoke通过；首次原生失败和修复证据见docs/development/combat-relevance-verification.md。原生仅近场11实体兼容，容量/带宽/弱网及完整独立审查仍未验收。
 - M3远端平滑已接通：读取NfE1.14.3既有有界快照历史，复用InterpolationTick/Fraction，不叠加第二层延迟；槽头4字节tick的版本耦合适配集中在Netcode143SnapshotHistory，升级包必须复验。RemoteSmoothingSystem在Client Presentation主线程串行解码，按SessionId/ActorId/Generation筛选，姿态只给远端视图，不回写ghost或本地输入/HUD。四点非均匀时间Catmull-Rom限制过冲，缺样线性/保持，外推最多3tick和0.5米。2026-10-30完整EditMode515/515、完整PlayMode55/55、后补断线重入2/2及普通Release IL2CPP三进程通过；具体证据见docs/development/remote-smoothing-verification.md。随后本地预测验证仍覆盖远端平滑；弱网视觉与容量未验收，未取得有效独立审查。
 - 快照带服务器时间戳、序列及实体生命周期标识；处理时钟偏移、乱序、重复、过期包与重连。
 - Jitter Buffer 容量有上限；插值延迟、欠载和溢出策略可配置并记录指标。

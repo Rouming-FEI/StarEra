@@ -16,6 +16,45 @@ namespace StarEra.Tests
     public class NetworkCombatSceneTests
     {
         [UnityTest]
+        public IEnumerator LoadingTheActualOnlineSceneWaitsForItsOwnerSceneToBeReady()
+        {
+            bool background = Application.runInBackground;
+            Application.runInBackground = true;
+            NetworkSessionHost host = null;
+            Scene loaded = default;
+            try
+            {
+                using var server = NetworkSession.Start(NetworkLaunchOptions.Parse(new[] { "--server", "--port", "0" }));
+                host = NetworkEntry.Start(NetworkLaunchOptions.Parse(new[] { "--connect", "127.0.0.1",
+                    "--port", server.BoundPort.ToString() }), _ => Assert.Fail("Unexpected automatic quit."));
+                yield return SceneManager.LoadSceneAsync("GrayboxCombat", LoadSceneMode.Additive);
+                loaded = SceneManager.GetSceneByName("GrayboxCombat");
+                NetworkCombatController online = null;
+                foreach (var root in loaded.GetRootGameObjects())
+                {
+                    var candidate = root.GetComponentInChildren<NetworkCombatController>(true);
+                    if (candidate != null) online = candidate;
+                }
+                Assert.That(online, Is.Not.Null);
+                online.AutomaticInput = false;
+                yield return Wait(() => online.HasPlayer && online.Views.Count == 10, "loaded scene presentation");
+                foreach (var view in online.Views)
+                    Assert.That(view.gameObject.scene, Is.EqualTo(loaded));
+                var views = new List<ActorView>(online.Views);
+                yield return SceneManager.UnloadSceneAsync(loaded);
+                loaded = default;
+                foreach (var view in views) Assert.That(view == null, Is.True);
+            }
+            finally
+            {
+                if (loaded.IsValid()) SceneManager.UnloadSceneAsync(loaded);
+                if (host != null) { host.Session.Dispose(); UnityEngine.Object.Destroy(host.gameObject); }
+                Application.runInBackground = background;
+            }
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator ClientSceneUsesOwnedGhostViewsAndReleasesThemOnDisconnectOrDisable()
         {
             bool background = Application.runInBackground;

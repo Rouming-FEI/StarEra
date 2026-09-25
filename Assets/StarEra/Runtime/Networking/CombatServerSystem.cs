@@ -85,7 +85,6 @@ namespace StarEra.Networking
                 SentEvents = sentEvents, AcknowledgedEvents = acknowledgedEvents,
                 PendingEvents = PendingEventCount(), EventDisconnects = eventDisconnects
             });
-            RouteEvents();
         }
 
         private bool Connected(Entity entity)

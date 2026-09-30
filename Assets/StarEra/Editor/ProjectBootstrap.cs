@@ -50,6 +50,13 @@ namespace StarEra.Editor
             EditorApplication.update += Poll;
         }
 
+        public static void InstallStreamingDependencies()
+        {
+            deadline = EditorApplication.timeSinceStartup + 600;
+            request = UnityEditor.PackageManager.Client.AddAndRemove(new[] { "com.unity.addressables@2.10.3" });
+            EditorApplication.update += Poll;
+        }
+
         private static void Poll()
         {
             if (!request.IsCompleted)
@@ -70,7 +77,8 @@ namespace StarEra.Editor
             Debug.Log("[StarEra.Setup] Resolved " + string.Join(", ", request.Result
                 .Where(package => package.name is "com.unity.mathematics" or "com.unity.test-framework"
                     or "com.unity.entities" or "com.unity.burst" or "com.unity.collections"
-                    or "com.unity.netcode" or "com.unity.transport")
+                    or "com.unity.netcode" or "com.unity.transport" or "com.unity.addressables"
+                    or "com.unity.scriptablebuildpipeline")
                 .Select(package => $"{package.name}@{package.version}")));
             AssetDatabase.SaveAssets();
             EditorApplication.Exit(0);

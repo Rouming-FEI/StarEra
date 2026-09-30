@@ -1,5 +1,6 @@
 {
   "dependencies": {
+    "com.unity.addressables": "2.10.3",
     "com.unity.burst": "1.8.28",
     "com.unity.collab-proxy": "2.11.3",
     "com.unity.collections": "2.6.4",

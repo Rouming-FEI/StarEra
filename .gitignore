@@ -9,6 +9,12 @@
 /[Mm]emoryCaptures/
 /[Rr]ecordings/
 
+# Code-generated Addressables configuration; rebuild with StreamingContentBuild
+/Assets/StarEra/GeneratedAddressables/
+/Assets/StarEra/GeneratedAddressables.meta
+/Assets/Addressables_Temp/
+/Assets/Addressables_Temp.meta
+
 # Generated IDE files
 /.vs/
 /.idea/

@@ -72,6 +72,15 @@ namespace StarEra.Editor
                 {
                     // Package callbacks temporarily preload generated assets and then delete them.
                     PlayerSettings.SetPreloadedAssets(preloadedAssets);
+                    // Addressables leaves its generated linker input until the next Editor startup.
+                    // Remove only that owned file and an empty generated directory before source verification.
+                    const string generatedLink = "Assets/Addressables_Temp/link.xml";
+                    if (File.Exists(generatedLink) && !AssetDatabase.DeleteAsset(generatedLink))
+                        throw new IOException("Cannot clean the generated Addressables linker input.");
+                    const string generatedFolder = "Assets/Addressables_Temp";
+                    if (Directory.Exists(generatedFolder) && Directory.GetFileSystemEntries(generatedFolder).Length == 0
+                        && !AssetDatabase.DeleteAsset(generatedFolder))
+                        throw new IOException("Cannot clean the empty Addressables temporary directory.");
                     AssetDatabase.SaveAssets();
                 }
                 var summary = report.summary;

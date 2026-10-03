@@ -40,6 +40,9 @@ namespace StarEra.Client.Streaming
             if (disposed) throw new ObjectDisposedException(nameof(FrameWorkScheduler));
             if (routine == null) throw new ArgumentNullException(nameof(routine));
             if (pumping) throw new InvalidOperationException("Work cannot be scheduled during a step.");
+            foreach (var active in slots)
+                if (active != null && ReferenceEquals(active.Routine, routine))
+                    throw new InvalidOperationException("An enumerator already belongs to an active work slot.");
             for (int index = 0; index < slots.Length; index++)
             {
                 if (slots[index] != null) continue;

@@ -79,5 +79,14 @@ namespace StarEra.Tests
             scheduler.Schedule(new Work { Step = () => now-- });
             Assert.Throws<InvalidOperationException>(() => scheduler.Pump());
         }
+        [Test] public void OneEnumeratorCannotBeAdvancedByTwoConcurrentWorkSlots()
+        {
+            using var scheduler = new FrameWorkScheduler(milliseconds: () => 0);
+            var work = new Work();
+            scheduler.Schedule(work);
+            Assert.Throws<InvalidOperationException>(() => scheduler.Schedule(work));
+            scheduler.Pump();
+            Assert.That(work.Moves, Is.EqualTo(1));
+        }
     }
 }

@@ -37,6 +37,7 @@ namespace StarEra.Editor
                 schema.BundleMode = BundledAssetGroupSchema.BundlePackingMode.PackSeparately;
                 var entry = settings.CreateOrMoveEntry(AssetDatabase.AssetPathToGUID(prefab), group);
                 entry.address = "starera/v1/probe/player";
+                WorldChunkContent.Generate(settings, group);
                 EditorUtility.SetDirty(settings);
                 EditorUtility.SetDirty(group);
                 AssetDatabase.SaveAssets();

@@ -12,6 +12,7 @@ namespace StarEra.Client.Streaming
         public WorldChunkStreamer Stream { get; private set; }
         private CombatSceneController source;
         private NetworkCombatController online;
+        private IAssetLoadSource<GameObject> assets;
         private GameObject oldGround;
         private bool groundWasActive, hasPosition;
         private float2 previous;
@@ -23,11 +24,18 @@ namespace StarEra.Client.Streaming
             if (Stream != null || this.source != null) throw new InvalidOperationException("World streaming already initialized.");
             if (source == null || source.gameObject != gameObject) throw new ArgumentException("Streaming must share its combat owner.", nameof(source));
             if (NetworkEntry.Role == NetworkRole.Server) throw new InvalidOperationException("Server has no streamed presentation.");
-            Stream = new WorldChunkStreamer(gameObject.scene, assets);
+            this.assets = assets;
             this.source = source; online = source.GetComponent<NetworkCombatController>();
+            Begin();
+        }
+        private void Begin()
+        {
+            Stream = new WorldChunkStreamer(gameObject.scene, assets);
+            IsLoading = true; LoadingMessage = "Loading area...";
             foreach (var root in gameObject.scene.GetRootGameObjects())
                 if (root.name == "ArenaGround") { oldGround = root; groundWasActive = root.activeSelf; root.SetActive(false); }
         }
+        private void OnEnable() { if (source != null && Stream == null) Begin(); }
         private IReadOnlyList<ActorView> CurrentViews => online != null ? online.Views : source != null ? source.Views : null;
         private void LateUpdate()
         {

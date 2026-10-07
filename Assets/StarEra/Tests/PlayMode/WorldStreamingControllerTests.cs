@@ -40,6 +40,11 @@ namespace StarEra.Tests
             foreach (var view in source.Views) Assert.That(view.gameObject.activeSelf, Is.True);
             controller.enabled = false; yield return null; yield return null;
             Assert.That(assets.Active, Is.Zero);
+            controller.enabled = true; yield return null;
+            Assert.That(controller.Stream, Is.Not.Null, "Re-enabling the owner must restart streaming.");
+            yield return Wait(() => { assets.Complete(source.PlayerPrefab.gameObject); return !controller.IsLoading; });
+            controller.enabled = false; yield return null; yield return null;
+            Assert.That(assets.Active, Is.Zero);
             yield return SceneManager.UnloadSceneAsync(scene);
         }
         [UnityTest] public IEnumerator RealUdpClientKeepsReceivingAndMovingWhileItsRegionIsHidden()

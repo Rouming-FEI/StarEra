@@ -70,6 +70,10 @@ namespace StarEra.Tests
                 yield return Wait(() => { assets.Complete(source.PlayerPrefab.gameObject); return !controller.IsLoading; });
                 yield return null;
                 foreach (var view in online.Views) Assert.That(view.gameObject.activeSelf, Is.True);
+                host.Session.RequestDisconnect();
+                yield return Wait(() => !online.HasPlayer); yield return null; yield return null; yield return null;
+                Assert.That(assets.Active, Is.Zero, "A disconnected client must release its map even while its owner remains enabled.");
+                Assert.That(controller.Stream.ReadyCount, Is.Zero);
                 controller.enabled = false; yield return null; yield return null;
                 Assert.That(assets.Active, Is.Zero);
             }

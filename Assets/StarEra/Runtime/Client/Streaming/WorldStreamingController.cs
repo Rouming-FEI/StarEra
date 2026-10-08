@@ -42,7 +42,11 @@ namespace StarEra.Client.Streaming
             if (Stream == null || source == null) return;
             bool hasPlayer = online != null ? online.HasPlayer : source.ActorCount > 0;
             if (!hasPlayer)
-            { IsLoading = true; LoadingMessage = "Waiting for player..."; hasPosition = false; return; }
+            {
+                if (hasPosition)
+                { Stream.Dispose(); Stream = new WorldChunkStreamer(gameObject.scene, assets); }
+                IsLoading = true; LoadingMessage = "Waiting for player..."; hasPosition = false; return;
+            }
             var state = online != null ? online.PlayerSnapshot : source.PlayerSnapshot;
             float2 position = state.Position;
             var views = CurrentViews;

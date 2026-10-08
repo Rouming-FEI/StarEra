@@ -21,26 +21,28 @@
 
 ## 1. 需求规划
 
-- [ ] 新建 Client/Streaming/WorldChunkPlan.cs 及 EditMode/WorldChunkPlanTests.cs（路径均在 Assets/StarEra/Runtime 或 Tests 下，配套 meta）。
-- [ ] 先以可编译骨架得到 RED，再实现当前位置、边界、预测优先、连续越界计时、传送、时间倒退和非法输入校验。
-- [ ] 运行 `rtk proxy pwsh -NoProfile -File Tools/Unity/Run-Tests.ps1 -Mode EditMode -Filter StarEra.Tests.WorldChunkPlanTests`，预期全部通过，按两逻辑文件提交。
+- [x] 新建 Client/Streaming/WorldChunkPlan.cs 及 EditMode/WorldChunkPlanTests.cs（路径均在 Assets/StarEra/Runtime 或 Tests 下，配套 meta）。
+- [x] 先以可编译骨架得到 RED，再实现当前位置、边界、预测优先、连续越界计时、传送、时间倒退和非法输入校验。
+- [x] 运行 `rtk proxy pwsh -NoProfile -File Tools/Unity/Run-Tests.ps1 -Mode EditMode -Filter StarEra.Tests.WorldChunkPlanTests`，预期全部通过，按两逻辑文件提交。
 
 ## 2. 实例与租约生命周期
 
-- [ ] 新建 Runtime/Client/Streaming/WorldChunkStreamer.cs 和 Tests/PlayMode/WorldChunkStreamerTests.cs。
-- [ ] 用可控异步完成源测试真实 GameObject：未完成不可见，分帧激活、边界保留、传送取消后不激活旧结果、失败保留和 owner 销毁后资源归零。确认 RED，再实现到 GREEN。
-- [ ] public `Pump(float2 position, float2 velocity, double now)` 更新规划和状态；`IsReady(float2)` 只对已激活实例返回 true。取消和回收不修改权威角色。
-- [ ] 运行过滤 PlayMode，检查实例销毁先于资产释放；记录 managed Pump 指标，禁止将其视为 IO/GPU 或整帧验收。
+- [x] 新建 Runtime/Client/Streaming/WorldChunkStreamer.cs 和 Tests/PlayMode/WorldChunkStreamerTests.cs。
+- [x] 用可控异步完成源测试真实 GameObject：未完成不可见，分帧激活、边界保留、传送取消后不激活旧结果、失败保留和 owner 销毁后资源归零。确认 RED，再实现到 GREEN。
+- [x] public `Pump(float2 position, float2 velocity, double now)` 更新规划和状态；`IsReady(float2)` 只对已激活实例返回 true。取消和回收不修改权威角色。
+- [x] 运行过滤 PlayMode，检查实例销毁先于资产释放；记录 managed Pump 指标，禁止将其视为 IO/GPU 或整帧验收。
 
 ## 3. 内容与游戏入口
 
-- [ ] 扩展 Editor/StreamingContentBuild.cs，新增 Editor/WorldChunkContent.cs：生成64个小型独立 prefab 到已忽略的 GeneratedAddressables 下；共享材质单独组，保留原资源 probe。
-- [ ] 新建 Runtime/Client/Streaming/WorldStreamingController.cs 与 Tests/PlayMode/WorldStreamingControllerTests.cs。先验证未就绪显示策略 RED，再接线，测试 tick 继续和资源回收。
-- [ ] 新建真实 bundle 地图测试，验证角块、接缝边界、跨块、传送和 unload；重建内容后运行 GREEN，不用 AssetDatabase 模式替代真实 bundle。
-- [ ] 自动安装保持可复用场景入口，记录状态和失败原因；场景退出回收并恢复旧场地。
+- [x] 扩展 Editor/StreamingContentBuild.cs，新增 Editor/WorldChunkContent.cs：生成64个小型独立 prefab 到已忽略的 GeneratedAddressables 下；共享材质单独组，保留原资源 probe。
+- [x] 新建 Runtime/Client/Streaming/WorldStreamingController.cs 与 Tests/PlayMode/WorldStreamingControllerTests.cs。先验证未就绪显示策略 RED，再接线，测试 tick 继续和资源回收。
+- [x] 新建真实 bundle 地图测试，验证角块、接缝边界、跨块、传送和 unload；重建内容后运行 GREEN，不用 AssetDatabase 模式替代真实 bundle。
+- [x] 自动安装保持可复用场景入口，记录状态和失败原因；场景退出回收并恢复旧场地。
 
 ## 4. 验证与收尾
 
-- [ ] 必要完整 EditMode/PlayMode 回归，Release IL2CPP 构建；新增 `--world-streaming-smoke` 及对应 runner，运行原生地图遍历/传送/回收验证，保留产物指纹。
-- [ ] 只读审查或如实记录无有效报告。更新 AGENTS.md 和 docs/development/world-streaming-verification.md，保留 5ms、内存长测、冷/热缓存和最终美术专项。
-- [ ] 每1–2逻辑文件含 meta 验证后立即提交，复用固定日程；核对剩余时槽，不延长截止日、不推送或合并。
+- [x] 必要完整 EditMode/PlayMode 回归，Release IL2CPP 构建；新增 `--world-streaming-smoke` 及对应 runner，运行原生地图遍历/传送/回收验证，保留产物指纹。
+- [x] 只读审查或如实记录无有效报告。更新 AGENTS.md 和 docs/development/world-streaming-verification.md，保留 5ms、内存长测、冷/热缓存和最终美术专项。
+- [x] 每1–2逻辑文件含 meta 验证后立即提交，复用固定日程；核对剩余时槽，不延长截止日、不推送或合并。
+
+实施记录：地图功能验证已完成，独立审查未取得报告。原生managed Pump有1帧14.3249ms，5ms目标未达标；性能、冷/热缓存、长时内存与最终美术验收继续保留。详见docs/development/world-streaming-verification.md。

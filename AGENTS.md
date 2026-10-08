@@ -91,7 +91,10 @@
 - 加载中最后消费者取消仍占槽，完成后释放，无订阅不重试；重入可共享旧操作但旧租约不复活。AddressablePrefabSource独占句柄并只Release一次；关闭队列使租约失效。资源版本编码在地址中，本模块不切catalog或对局内容版本。
 - FrameWorkScheduler复用有界工作槽而不是已结束的IEnumerator；禁止同迭代器占多个槽。默认5ms Stopwatch预算，轮转且每工作每帧最多一步；取消/完成/异常关闭迭代器，失败保留Error供调用方处理。它推进轮询型IEnumerator步骤，不解释Unity YieldInstruction，单次操作可超限并记录。
 - StreamingContentBuild从代码清单生成包要求的配置到忽略目录GeneratedAddressables，再构建Library中的catalog/bundle；干净检出需先运行Build-StreamingContent.ps1，再构建Player。WindowsBuild在构建finally清理包拥有的临时link.xml及空目录，保持源码指纹核验。2026-11-03完整EditMode599/599、PlayMode86/86、内容构建和普通Release IL2CPP构建通过；两次--streaming-smoke真实bundle加载、共享取消、16个分帧实例及回收通过，结束活动句柄0。未接64块地图或生产chunk生命周期，未取得有效独立审查；详见docs/development/resource-queue-verification.md，不把pump计时视作IO/GPU或5ms验收。
-- 用户2026-11-03确认地图未就绪策略A：显示加载提示并暂时隐藏该区域角色，网络和权威模拟继续。该策略待地图接线实现，不能写成当前UI已具备。服务端解析平面仍权威，首版不因客户端未加载而冻结模拟或直接改移动规则。
+- M5地图功能已接通：WorldChunkPlan规划8×8个128米chunk，默认加载144米/保留192米/越界2秒卸载，速度投影2秒最多128米，位移超过256米重规划；版本固定在地址中。64个独立灰盒prefab及共享材质由代码生成到忽略目录，内容构建后再打Player，不直接引用临时GUID。
+- WorldChunkStreamer每帧各Pump一次队列和工作，实例化/激活分帧；取消旧工作不得再激活，失败不绕过队列重试上限。隐藏/Destroy后确认对象已销毁才释放租约；禁用/销毁由独立回收守卫接管，重新启用重建会话，断线主动释放旧地图。普通Player自动接入，Editor测试显式安装，Dedicated及已有验证模式保持独立入口。
+- 用户2026-11-03确认的地图未就绪策略A已实现：显示加载提示并隐藏对应区域角色，输入/网络/权威模拟继续；角色按最终显示位置判断就绪。离线tick及真实UDP移动由PlayMode验证，人工视觉/键鼠体验仍待检查。服务端解析平面仍权威，不因客户端未加载而冻结模拟或改变移动规则。
+- 2026-11-03完整EditMode606/606、PlayMode96/96、内容构建与普通Release IL2CPP构建通过。原生地图smoke遍历64块、传送/边界通过，66次加载/释放、活动句柄0；managed Pump最大14.3249ms，有1帧超过5ms，5ms目标未达标。计时不含全部IO/GPU/整帧，缓存未受控；长时内存、最终美术/导航/光照接缝与独立审查仍未验收，详见docs/development/world-streaming-verification.md。
 - Addressables 统一管理资源句柄与释放；明确共享资源引用，避免重复加载及提前释放。
 - 请求队列支持去重、优先级重排、取消、失败重试上限和并发限流；按位置、速度及方向预取。
 - 明确区分下载/IO、反序列化、主线程实例化/激活、GPU 上传与卸载，分别记录耗时。

@@ -15,6 +15,10 @@
 /Assets/Addressables_Temp/
 /Assets/Addressables_Temp.meta
 
+# Pinned xLua source/native files and generated bridge; rebuild with Prepare-Lua.ps1
+/Assets/StarEra/GeneratedLua/
+/Assets/StarEra/GeneratedLua.meta
+
 # Generated IDE files
 /.vs/
 /.idea/

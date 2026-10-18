@@ -1,0 +1,8 @@
+function health(hp, maximum)
+    return string.format('HP %d / %d', hp, maximum)
+end
+
+function state(action, defeated)
+    if defeated then return api.DefeatHint end
+    return action
+end

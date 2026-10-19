@@ -40,6 +40,7 @@ namespace StarEra.Editor
         {
             try
             {
+                LuaBuild.ValidateForBuild();
                 string scene = server ? "Assets/StarEra/Scenes/DedicatedServer.unity" : "Assets/StarEra/Scenes/GrayboxCombat.unity";
                 if (!File.Exists(scene)) throw new FileNotFoundException("Build scene missing; run its preparation entry first.", scene);
                 if (server && EditorSceneManager.OpenScene(scene, OpenSceneMode.Single).rootCount != 0)
@@ -84,6 +85,9 @@ namespace StarEra.Editor
                     AssetDatabase.SaveAssets();
                 }
                 var summary = report.summary;
+                string licenses = Path.Combine(folder, "ThirdPartyLicenses");
+                Directory.CreateDirectory(licenses);
+                File.Copy(LuaBuild.Root + "LICENSE.TXT", Path.Combine(licenses, "xLua.txt"), true);
                 var evidence = new Evidence
                 {
                     result = summary.result.ToString(), errors = summary.totalErrors,

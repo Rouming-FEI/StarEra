@@ -47,6 +47,17 @@ namespace StarEra.Editor
             if (importer != null) importer.SetIncludeInBuildDelegate(_ =>
                 EditorUserBuildSettings.standaloneBuildSubtarget != StandaloneBuildSubtarget.Server);
         }
+        internal static void ValidateForBuild()
+        {
+            if (!File.Exists(Root + "Src/Gen/DelegatesGensBridge.cs") || !DelegateBridge.Gen_Flag)
+                throw new InvalidOperationException("Generate and compile Lua bridges before building the Player.");
+            using var hash = System.Security.Cryptography.SHA256.Create();
+            using var input = File.OpenRead(Native);
+            string actual = BitConverter.ToString(hash.ComputeHash(input)).Replace("-", "");
+            if (actual != "4D7426D6211131F28AE5373A3401EDB1A5BE6C968C44B1353591595DB80FC471")
+                throw new InvalidOperationException("Pinned Lua native library hash differs.");
+            InstallBuildFilter();
+        }
     }
     internal sealed class LuaPluginBuildFilter : IPreprocessBuildWithReport
     {

@@ -108,7 +108,12 @@
 
 ## IL2CPP、Lua 与发布
 - 2026-11-05完成xLua隔离核查：固定源码161a6757af2ac30049e9c863534086430a12cb53、发布v2.1.16_ndkr21b_with_win中的普通Lua5.3 Windows x64库。生成桥接、Release IL2CPP/High裁剪及同一程序启动间替换两版外部Lua通过，LuaEnv释放通过。须保留按名称反射发现的DelegateBridge_Wrap和InternalGlobals_Gen，否则原生运行可失败；首次失败和修复证据见docs/research/xlua-feasibility.md。
-- Tools/LuaProbe提供固定哈希的一键复现，第三方代码及实验工程在忽略目录；实验API/生成代码放Core只为隔离验证，不作为主工程程序集设计。主工程尚未安装xLua，选型确认待答复；签名更新/回滚、启动门禁、实际游戏消费者和CI尚未接通，不能标记完整M6。
+- 用户2026-11-05确认A，采用上述固定xLua组合。主工程通过Tools/Lua/Prepare-Lua.ps1校验归档后生成到忽略目录GeneratedLua，保留许可和依赖清单；干净检出先准备依赖、Generate-Lua生成桥接，再运行测试或打包。未新增UPM包，不把准备脚本写成manifest已锁定xLua。
+- M6客户端桥接/HUD已接通：无引擎依赖的StarEra.Lua.Api定义只读表现接口；Core与生成代码同程序集，仅依赖ABI，Lua.Client依赖Core/ABI/Client，Client仅依赖ABI。LuaHudSession缓存不变输入，输出最多512字符，委托不外借；先显式Dispose独占LuaBase桥接再关LuaEnv，覆盖错误和重复释放。
+- LuaHudPresenter在普通Player场景Start前安装，Editor测试显式安装。内置Resources脚本地址Lua/hud.lua，对应hud.lua.txt；只格式化本地HUD，不改权威快照。禁用/卸载释放、重新启用重建；脚本错误撤下formatter并回退C#文本，完整原因保存在Failure。没有任意外部目录执行入口，不能当作恶意脚本沙箱。
+- Lua.Client及PlayMode测试程序集排除UNITY_SERVER，实际Dedicated输出无xlua.dll和Lua.Client程序集，不启动LuaEnv；Core托管程序集名称仍可能存在，不能宣称所有Lua元数据均已裁剪。普通Player检查插件固定哈希，两类产物附带ThirdPartyLicenses/xLua.txt。
+- 2026-11-05完整EditMode606/606、PlayMode105/105、两端Release IL2CPP及普通原生HUD/专用服务端三进程UDP回归通过，HUD启停后activeSessions=0。首轮服务端测试程序集编译失败及字体CRLF/LF来源核验差异已保留并修正；详见docs/development/lua-client-verification.md。未取得有效独立审查，本轮headless未做图形/人工手感验收。
+- 启动网络门禁、签名清单、下载校验、Lua/Addressables一致激活和回滚、任务/技能表现Lua及CI仍未接通，不标记完整M6。Tools/LuaProbe保留隔离实验复现，不替代主工程验证。
 - 首阶段 Lua 范围已确认：客户端 UI、任务流程和技能表现；权威战斗规则使用 C#，服务端首阶段不引入 Lua 运行时。
 - 客户端任务流程只组织交互与表现，不能自行裁决任务进度、奖励或其他权威状态；相关结果由服务端校验。
 - C# 承担模拟、网络协议和性能核心；Lua 用于已明确的玩法编排/UI/配置逻辑，避免每实体每帧跨语言调用。

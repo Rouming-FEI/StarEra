@@ -1,7 +1,7 @@
 {
   "name": "StarEra.EditMode.Tests",
   "rootNamespace": "StarEra.Tests",
-  "references": ["StarEra.Simulation", "StarEra.Dots", "StarEra.Client", "StarEra.Networking", "Unity.NetCode", "Unity.Mathematics", "Unity.Burst", "Unity.Entities", "Unity.Collections"],
+  "references": ["StarEra.Simulation", "StarEra.Dots", "StarEra.Client", "StarEra.Networking", "StarEra.Updates", "Unity.NetCode", "Unity.Mathematics", "Unity.Burst", "Unity.Entities", "Unity.Collections"],
   "includePlatforms": ["Editor"],
   "optionalUnityReferences": ["TestAssemblies"],
   "autoReferenced": false

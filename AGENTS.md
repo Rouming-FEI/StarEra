@@ -23,7 +23,7 @@
 - 上述设备仅作为首轮测试基准，不宣称最低配置；服务端与压力客户端的部署位置及资源占用另行记录，避免混淆客户端性能数据。
 - 账号体系、经济系统、公会、跨服、完整持久化运营平台不自动纳入首阶段。
 - 项目当前基线为 Unity 6000.3.10f1、HDRP 17.3.0；变更引擎版本或渲染管线须说明收益与迁移影响。
-- 服务端部署及测试配置、Lua 桥接库、CI 平台尚未最终选定，不能当作既定事实。
+- Lua桥接已选定下述固定xLua组合；服务端远端部署及CI平台尚未最终选定，不能当作既定事实。
 
 ## 架构与依赖
 - 先确定模拟、网络、表现、资源、热更新的职责及数据流，再按独立可验证的小步骤实现。
@@ -113,7 +113,11 @@
 - LuaHudPresenter在普通Player场景Start前安装，Editor测试显式安装。内置Resources脚本地址Lua/hud.lua，对应hud.lua.txt；只格式化本地HUD，不改权威快照。禁用/卸载释放、重新启用重建；脚本错误撤下formatter并回退C#文本，完整原因保存在Failure。没有任意外部目录执行入口，不能当作恶意脚本沙箱。
 - Lua.Client及PlayMode测试程序集排除UNITY_SERVER，实际Dedicated输出无xlua.dll和Lua.Client程序集，不启动LuaEnv；Core托管程序集名称仍可能存在，不能宣称所有Lua元数据均已裁剪。普通Player检查插件固定哈希，两类产物附带ThirdPartyLicenses/xLua.txt。
 - 2026-11-05完整EditMode606/606、PlayMode105/105、两端Release IL2CPP及普通原生HUD/专用服务端三进程UDP回归通过，HUD启停后activeSessions=0。首轮服务端测试程序集编译失败及字体CRLF/LF来源核验差异已保留并修正；详见docs/development/lua-client-verification.md。未取得有效独立审查，本轮headless未做图形/人工手感验收。
-- 启动网络门禁、签名清单、下载校验、Lua/Addressables一致激活和回滚、任务/技能表现Lua及CI仍未接通，不标记完整M6。Tools/LuaProbe保留隔离实验复现，不替代主工程验证。
+- 用户2026-11-06批准本地签名包方案与启动更新设计。StarEra.Updates现提供严格九行清单、RSA-3072/SHA-256/PKCS#1验签、客户端/协议/ABI/资源身份匹配及有界本地三文件读取；返回不可变脚本快照，拒绝未知项、目录、reparse路径及并发写者，异常路径释放流。原始清单先验签后解释；哈希不替代签名。
+- Tools/Updates/New-SignedPackage.ps1使用仓库外私钥制作manifest.txt/manifest.sig/hud.lua，要求PowerShell7.4+、输出目录不存在，临时目录封存后移动；Test-SignedPackage.ps1用同一C#实现验证互通与篡改拒绝，临时生成密钥。没有仓库默认私钥或游戏任意脚本目录入口。
+- 清单23/23、验签9/9、本地读取10/10、Lua会话PlayMode4/4及制包互通已通过。Unity Mono中RSA.Create后设置KeySize仍得到1024位，测试改为显式3072位provider；保持运行时拒绝短钥。首次本地测试meta GUID错误导致零测试，已修正重跑，零测试不记通过；文件symlink夹具因权限未建立，目录/祖先junction实测通过。
+- 2026-11-06完整EditMode重跑648/648通过，0失败/跳过；测试执行553.02秒，500实体压力回放单项276.57秒。首次600秒总时限超时未产出XML，保留日志；改为1800秒总时限重跑，没有修改测试断言。Lua会话PlayMode4/4通过；独立审查派发两次失败，未取得有效审查，不标记原生启动更新验证通过。
+- 当前包校验仅供制作工具消费，启动网络门禁、可信构建公钥/资源身份、事务激活/回滚、服务器脚本兼容、新Addressables内容切换、任务/技能表现Lua及CI仍未接通，不标记完整M6。游戏继续使用内置Lua；Editor验签不代表IL2CPP更新已验证。详细步骤及原始结果见docs/superpowers/plans/2026-11-06-signed-package-plan.md，Tools/LuaProbe不替代主工程验证。
 - 首阶段 Lua 范围已确认：客户端 UI、任务流程和技能表现；权威战斗规则使用 C#，服务端首阶段不引入 Lua 运行时。
 - 客户端任务流程只组织交互与表现，不能自行裁决任务进度、奖励或其他权威状态；相关结果由服务端校验。
 - C# 承担模拟、网络协议和性能核心；Lua 用于已明确的玩法编排/UI/配置逻辑，避免每实体每帧跨语言调用。

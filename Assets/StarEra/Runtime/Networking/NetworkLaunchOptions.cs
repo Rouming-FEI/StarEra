@@ -89,7 +89,7 @@ namespace StarEra.Networking
             if (client) address = ParseAddress(values["--connect"], true);
             else if (values.TryGetValue("--listen", out string listen)) address = ParseAddress(listen, false);
             int port = Number(values, "--port", 7979, server ? 0 : 1, 65535);
-            int version = Number(values, "--protocol-version", 1, 1, 65535);
+            int version = Number(values, "--protocol-version", 2, 1, 65535);
             int timeout = Number(values, "--network-timeout", 30, 5, 120);
             return new NetworkLaunchOptions(role, address, (ushort)port, version, smoke, timeout);
         }

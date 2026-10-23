@@ -41,10 +41,13 @@ namespace StarEra.Editor
             try
             {
                 LuaBuild.ValidateForBuild();
+                StarEra.Client.StartupBuildIdentity.Load().Validate();
                 string scene = server ? "Assets/StarEra/Scenes/DedicatedServer.unity" : "Assets/StarEra/Scenes/GrayboxCombat.unity";
                 if (!File.Exists(scene)) throw new FileNotFoundException("Build scene missing; run its preparation entry first.", scene);
                 if (server && EditorSceneManager.OpenScene(scene, OpenSceneMode.Single).rootCount != 0)
                     throw new InvalidOperationException("Dedicated Server scene must be empty.");
+                string[] scenes = server ? new[] { scene } : new[] { "Assets/StarEra/Scenes/Startup.unity", scene };
+                foreach (string entry in scenes) if (!File.Exists(entry)) throw new FileNotFoundException("Build scene missing.", entry);
                 var namedTarget = server ? NamedBuildTarget.Server : NamedBuildTarget.Standalone;
                 PlayerSettings.SetScriptingBackend(namedTarget, ScriptingImplementation.IL2CPP);
                 PlayerSettings.SetIl2CppCompilerConfiguration(namedTarget, Il2CppCompilerConfiguration.Release);
@@ -62,7 +65,7 @@ namespace StarEra.Editor
                 {
                     report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
                     {
-                        scenes = new[] { scene },
+                        scenes = scenes,
                         locationPathName = folder + "/StarEra.exe",
                         target = BuildTarget.StandaloneWindows64,
                         subtarget = (int)(server ? StandaloneBuildSubtarget.Server : StandaloneBuildSubtarget.Player),
@@ -85,6 +88,12 @@ namespace StarEra.Editor
                     AssetDatabase.SaveAssets();
                 }
                 var summary = report.summary;
+                if (!server && summary.result == BuildResult.Succeeded)
+                {
+                    using var content = StarEra.Updates.ContentSnapshot.Open(folder + "/StarEra_Data/StreamingAssets/aa");
+                    if (content.Identity != StarEra.Client.StartupBuildIdentity.Load().resources)
+                        throw new InvalidOperationException("Packaged Addressables content differs from trusted identity.");
+                }
                 string licenses = Path.Combine(folder, "ThirdPartyLicenses");
                 Directory.CreateDirectory(licenses);
                 File.Copy(LuaBuild.Root + "LICENSE.TXT", Path.Combine(licenses, "xLua.txt"), true);
@@ -94,7 +103,7 @@ namespace StarEra.Editor
                     warnings = summary.totalWarnings, bytes = summary.totalSize,
                     target = summary.platform.ToString(), unity = Application.unityVersion,
                     backend = PlayerSettings.GetScriptingBackend(namedTarget).ToString(),
-                    subtarget = summary.GetSubtarget<StandaloneBuildSubtarget>().ToString(), scenes = new[] { scene },
+                    subtarget = summary.GetSubtarget<StandaloneBuildSubtarget>().ToString(), scenes = scenes,
                     quality = server ? "Dedicated Server" : "Balanced (selected at runtime)", duration = summary.totalTime.ToString(),
                     development = development, frameTimingStats = PlayerSettings.enableFrameTimingStats,
                     buildGuid = summary.guid.ToString(),

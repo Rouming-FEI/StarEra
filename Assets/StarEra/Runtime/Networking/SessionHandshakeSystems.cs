@@ -35,7 +35,8 @@ namespace StarEra.Networking
                     var request = EntityManager.CreateEntity(typeof(SessionJoinRequest), typeof(SendRpcCommandRequest));
                     EntityManager.SetComponentData(request, new SessionJoinRequest
                     {
-                        Nonce = config.Nonce, ProtocolVersion = config.ProtocolVersion
+                        Nonce = config.Nonce, ProtocolVersion = config.ProtocolVersion,
+                        Presentation = config.Presentation, Script = config.Script, Resources = config.Resources
                     });
                     EntityManager.SetComponentData(request, new SendRpcCommandRequest { TargetConnection = connection });
                     EntityManager.AddComponentData(connection, new SessionJoinSent { Nonce = config.Nonce });
@@ -103,7 +104,9 @@ namespace StarEra.Networking
                 if (!EntityManager.Exists(connection) || !EntityManager.HasComponent<NetworkId>(connection)
                     || EntityManager.HasComponent<NetworkStreamRequestDisconnect>(connection)
                     || EntityManager.HasComponent<SessionJoinRejected>(connection)) continue;
-                if (request.ProtocolVersion != config.ProtocolVersion || request.Nonce == 0)
+                if (request.ProtocolVersion != config.ProtocolVersion || request.Nonce == 0
+                    || request.Presentation != config.Presentation || request.Script < config.MinimumScript
+                    || request.Script < 0 || request.Resources != config.Resources)
                 {
                     Reject(connection, ref state);
                     continue;

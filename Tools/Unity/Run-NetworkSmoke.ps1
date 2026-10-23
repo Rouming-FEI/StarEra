@@ -149,7 +149,7 @@ try {
         if (Test-Path -LiteralPath $taskServer.log) {
             $taskText = [string](Get-Content -LiteralPath $taskServer.log -Raw)
             $taskReady = [regex]::Match($taskText,
-                '\[StarEra.Network\] READY role=Server port=(\d+) transport=UDP backend=IL2CPP guid=([a-f0-9]{32}) protocol=1 session=(\d+)')
+                '\[StarEra.Network\] READY role=Server port=(\d+) transport=UDP backend=IL2CPP guid=([a-f0-9]{32}) protocol=2 session=(\d+)')
             if ($taskReady.Success) { break }
         }
         Start-Sleep -Milliseconds 100
@@ -201,7 +201,7 @@ foreach ($taskParticipant in $taskPlayers) {
         continue
     }
     $taskClientReady = [regex]::Match($taskText,
-        '\[StarEra.Network\] READY role=Client port=(\d+) transport=UDP backend=IL2CPP guid=([a-f0-9]{32}) protocol=1')
+        '\[StarEra.Network\] READY role=Client port=(\d+) transport=UDP backend=IL2CPP guid=([a-f0-9]{32}) protocol=2')
     if (-not $taskClientReady.Success -or [ushort]$taskClientReady.Groups[1].Value -ne $taskPort -or
         $taskClientReady.Groups[2].Value -cne $taskReport.buildGuid) { throw 'Client READY/build/port proof mismatch.' }
     $taskClient = [regex]::Match($taskText,

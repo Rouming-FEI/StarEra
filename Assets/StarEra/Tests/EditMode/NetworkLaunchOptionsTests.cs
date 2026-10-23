@@ -44,7 +44,7 @@ namespace StarEra.Tests
                 Assert.That(options.Role, Is.EqualTo(NetworkRole.Offline));
                 Assert.That(options.Address, Is.EqualTo("127.0.0.1"));
                 Assert.That(options.Port, Is.EqualTo(7979));
-                Assert.That(options.ProtocolVersion, Is.EqualTo(1));
+                Assert.That(options.ProtocolVersion, Is.EqualTo(2));
                 Assert.That(options.Smoke, Is.False);
                 Assert.That(options.TimeoutSeconds, Is.EqualTo(30));
             }

@@ -30,10 +30,11 @@ namespace StarEra.Networking
             BoundPort = port;
         }
 
-        public static NetworkSession Start(NetworkLaunchOptions options)
+        public static NetworkSession Start(NetworkLaunchOptions options, SessionCompatibility compatibility = null)
         {
             if (options == null) throw new ArgumentNullException(nameof(options));
             if (options.Role == NetworkRole.Offline) throw new ArgumentException("A network role is required.", nameof(options));
+            compatibility = compatibility ?? SessionCompatibility.ControlledBuiltin;
             var previous = World.DefaultGameObjectInjectionWorld;
             var constructor = NetworkStreamReceiveSystem.DriverConstructor;
             ushort autoPort = ClientServerBootstrap.AutoConnectPort;
@@ -51,7 +52,9 @@ namespace StarEra.Networking
                 uint nonce = unchecked((uint)Guid.NewGuid().GetHashCode());
                 manager.SetComponentData(config, new SessionConfiguration
                 {
-                    Role = options.Role, ProtocolVersion = options.ProtocolVersion, Nonce = nonce == 0 ? 1u : nonce
+                    Role = options.Role, ProtocolVersion = options.ProtocolVersion, Nonce = nonce == 0 ? 1u : nonce,
+                    Presentation = compatibility.Presentation, Script = compatibility.Script,
+                    MinimumScript = compatibility.MinimumScript, Resources = new FixedString128Bytes(compatibility.Resources)
                 });
                 ulong sessionId = BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0);
                 manager.SetComponentData(config, new SessionStatus

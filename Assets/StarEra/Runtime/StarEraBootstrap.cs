@@ -17,9 +17,21 @@ namespace StarEra
                 const bool dedicatedServer = false;
 #endif
                 var options = NetworkLaunchOptions.Parse(System.Environment.GetCommandLineArgs(), dedicatedServer);
+#if !UNITY_EDITOR && !UNITY_SERVER
+                if (options.Role != NetworkRole.Server)
+                {
+                    StarEra.Lua.StartupClientGate.Schedule(options);
+                    return options.Role == NetworkRole.Client;
+                }
+#endif
                 if (options.Role != NetworkRole.Offline)
                 {
-                    NetworkEntry.Start(options, StarEra.Client.GameExit.Request);
+                    SessionCompatibility compatibility = null;
+#if !UNITY_EDITOR
+                    var trust = StarEra.Client.StartupBuildIdentity.Load();
+                    compatibility = new SessionCompatibility(trust.presentation, 0, trust.resources, trust.minimumScript);
+#endif
+                    NetworkEntry.Start(options, StarEra.Client.GameExit.Request, compatibility);
                     return true;
                 }
             }

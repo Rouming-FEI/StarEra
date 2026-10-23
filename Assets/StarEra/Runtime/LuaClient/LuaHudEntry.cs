@@ -47,7 +47,13 @@ namespace StarEra.Lua
             if (source == null || source.Hud == null || source.GetComponent<LuaHudPresenter>() != null)
                 throw new InvalidOperationException("Lua HUD owner missing or already installed.");
             var presenter = source.gameObject.AddComponent<LuaHudPresenter>();
-            try { presenter.Initialize(source.Hud); return presenter; }
+            try
+            {
+                string script = StartupClientGate.Selection?.Script ?? Resources.Load<TextAsset>("Lua/hud.lua").text;
+                presenter.Initialize(source.Hud, script);
+                source.gameObject.AddComponent<LuaGameplayPresenter>().Initialize(source, script);
+                return presenter;
+            }
             catch { UnityEngine.Object.Destroy(presenter); throw; }
         }
         private static IEnumerator Smoke(LuaHudPresenter presenter)

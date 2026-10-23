@@ -2,6 +2,26 @@ function health(hp, maximum)
     return string.format('HP %d / %d', hp, maximum)
 end
 
+-- Client training flow consumes read-only simulation signals; no rewards or authority.
+local step = 0
+local hints = {
+    'TRAINING: move 2 metres', 'TRAINING: left mouse to attack',
+    'TRAINING: SPACE to dodge', 'TRAINING: Q to dash',
+    'TRAINING: E for area slash', 'TRAINING: face an enemy until defeated',
+    'TRAINING: wait 3 seconds then R to respawn', 'TRAINING COMPLETE'
+}
+function quest(signal, life)
+    if signal == step and step < 7 then step = step + 1 end
+    return hints[step + 1]
+end
+
+function skill(action, localActor)
+    if action == 'Dodge' then return '0,1,1,0' end
+    if action == 'Dash' then return '0.3,0.7,1,30' end
+    if action == 'Slash' then return '1,0.65,0.1,160' end
+    return 'default'
+end
+
 function state(action, defeated)
     if defeated then return api.DefeatHint end
     return action

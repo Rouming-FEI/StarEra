@@ -1,5 +1,6 @@
 using Unity.Entities;
 using Unity.NetCode;
+using Unity.Collections;
 using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("StarEra.PlayMode.Tests")]
@@ -17,12 +18,16 @@ namespace StarEra.Networking
         public NetworkRole Role;
         public int ProtocolVersion;
         public uint Nonce;
+        public int Presentation, Script, MinimumScript;
+        public FixedString128Bytes Resources;
     }
 
     public struct SessionJoinRequest : IRpcCommand
     {
         public int ProtocolVersion;
         public uint Nonce;
+        public int Presentation, Script;
+        public FixedString128Bytes Resources;
     }
 
     public struct SessionJoinAccepted : IRpcCommand

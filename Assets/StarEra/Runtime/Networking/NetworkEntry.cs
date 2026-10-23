@@ -12,7 +12,7 @@ namespace StarEra.Networking
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset() => Current = null;
 
-        public static NetworkSessionHost Start(NetworkLaunchOptions options, Action<int> quit)
+        public static NetworkSessionHost Start(NetworkLaunchOptions options, Action<int> quit, SessionCompatibility compatibility = null)
         {
             if (options == null) throw new ArgumentNullException(nameof(options));
             if (quit == null) throw new ArgumentNullException(nameof(quit));
@@ -24,7 +24,7 @@ namespace StarEra.Networking
             GameObject owner = null;
             try
             {
-                session = NetworkSession.Start(options);
+                session = NetworkSession.Start(options, compatibility);
                 owner = new GameObject("StarEra Network Session");
                 UnityEngine.Object.DontDestroyOnLoad(owner);
                 var host = owner.AddComponent<NetworkSessionHost>();

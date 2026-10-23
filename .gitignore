@@ -20,6 +20,10 @@
 /Assets/StarEra/GeneratedLua.meta
 
 # Generated IDE files
+/Assets/StarEra/GeneratedUpdates/
+/Assets/StarEra/GeneratedUpdates.meta
+
+# Generated IDE files
 /.vs/
 /.idea/
 /*.csproj

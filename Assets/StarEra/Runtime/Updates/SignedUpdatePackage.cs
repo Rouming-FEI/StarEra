@@ -8,6 +8,9 @@ namespace StarEra.Updates
         public UpdateManifest Manifest { get; }
         public string Id { get; }
         public string Script { get; }
+        public string ContentDirectory { get; private set; }
+        internal SignedUpdatePackage WithContent(string directory)
+            => new SignedUpdatePackage(Manifest, Id, Script) { ContentDirectory = directory };
         private SignedUpdatePackage(UpdateManifest manifest, string id, string script)
         { Manifest = manifest; Id = id; Script = script; }
         public static SignedUpdatePackage Verify(byte[] manifest, byte[] signature, byte[] hud,

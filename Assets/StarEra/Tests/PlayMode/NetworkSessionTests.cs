@@ -182,7 +182,8 @@ namespace StarEra.Tests
             var configuration = Configuration(client.World);
             SendRpc(server.World, new SessionJoinRequest
             {
-                Nonce = configuration.Nonce, ProtocolVersion = configuration.ProtocolVersion
+                Nonce = configuration.Nonce, ProtocolVersion = configuration.ProtocolVersion,
+                Presentation = configuration.Presentation, Script = configuration.Script, Resources = configuration.Resources
             });
 
             yield return WaitFor(() => client.Status.RejectedTotal == 1 &&
@@ -221,7 +222,8 @@ namespace StarEra.Tests
                 consumer.Enabled = false;
                 SendRpc(client.World, new SessionJoinRequest
                 {
-                    Nonce = configuration.Nonce, ProtocolVersion = configuration.ProtocolVersion
+                    Nonce = configuration.Nonce, ProtocolVersion = configuration.ProtocolVersion,
+                    Presentation = configuration.Presentation, Script = configuration.Script, Resources = configuration.Resources
                 }, 65);
                 var batchElapsed = Stopwatch.StartNew();
                 // Only the app consumer is paused; UDP reception and stale-RPC diagnostics keep running.
@@ -347,7 +349,7 @@ namespace StarEra.Tests
             var elapsed = Stopwatch.StartNew();
             using var server = StartServer();
             Assert.That(server.BoundPort, Is.GreaterThan((ushort)0));
-            using var client = StartClient(server.BoundPort, "2");
+            using var client = StartClient(server.BoundPort, "1");
 
             yield return WaitFor(() => server.Status.RejectedTotal == 1 &&
                 server.Status.ActiveConnections == 0 && client.Status.ActiveConnections == 0,

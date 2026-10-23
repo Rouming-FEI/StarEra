@@ -2,5 +2,5 @@
   "name": "StarEra.Editor",
   "rootNamespace": "StarEra.Editor",
   "includePlatforms": ["Editor"],
-  "references": ["StarEra.Client", "StarEra.Simulation", "StarEra.Lua.Api", "Xlua.Core", "Xlua.Core.Editor", "Unity.Mathematics", "UnityEngine.UI", "Unity.TextMeshPro", "Unity.Addressables", "Unity.ResourceManager", "Unity.Addressables.Editor"]
+  "references": ["StarEra.Updates", "StarEra.Client", "StarEra.Simulation", "StarEra.Lua.Api", "Xlua.Core", "Xlua.Core.Editor", "Unity.Mathematics", "UnityEngine.UI", "Unity.TextMeshPro", "Unity.Addressables", "Unity.ResourceManager", "Unity.Addressables.Editor"]
 }

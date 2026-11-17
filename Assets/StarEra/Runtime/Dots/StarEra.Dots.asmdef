@@ -1,0 +1,5 @@
+{
+  "name": "StarEra.Dots",
+  "rootNamespace": "StarEra.Dots",
+  "references": ["StarEra.Simulation", "Unity.Entities", "Unity.Transforms", "Unity.Collections", "Unity.Burst", "Unity.Mathematics"]
+}

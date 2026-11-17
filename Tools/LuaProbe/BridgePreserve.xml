@@ -1,0 +1,6 @@
+<linker>
+  <assembly fullname="Xlua.Core">
+    <type fullname="XLua.DelegateBridge_Wrap" preserve="all" />
+    <type fullname="XLua.InternalGlobals_Gen" preserve="all" />
+  </assembly>
+</linker>

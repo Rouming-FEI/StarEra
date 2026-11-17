@@ -1,0 +1,51 @@
+name: StarEra Windows release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Immutable release version
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: starera-windows-release
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: [self-hosted, Windows, X64, starera-unity]
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and verify signed release
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          STARERA_SIGNING_PRIVATE_PEM: ${{ secrets.STARERA_SIGNING_PRIVATE_PEM }}
+          STARERA_SIGNING_PUBLIC_PEM: ${{ secrets.STARERA_SIGNING_PUBLIC_PEM }}
+          STARERA_SIGNING_KEY_ID: ${{ vars.STARERA_SIGNING_KEY_ID }}
+          STARERA_UNITY_EDITOR: ${{ vars.STARERA_UNITY_EDITOR }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $keys = Join-Path $env:RUNNER_TEMP ('starera-keys-' + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $keys | Out-Null
+          try {
+            if (-not $env:STARERA_SIGNING_PRIVATE_PEM -or -not $env:STARERA_SIGNING_PUBLIC_PEM -or -not $env:STARERA_SIGNING_KEY_ID -or -not $env:STARERA_UNITY_EDITOR) { throw 'Configure runner, key secrets and build variables first.' }
+            [IO.File]::WriteAllText((Join-Path $keys 'private.pem'),$env:STARERA_SIGNING_PRIVATE_PEM)
+            [IO.File]::WriteAllText((Join-Path $keys 'public.pem'),$env:STARERA_SIGNING_PUBLIC_PEM)
+            $release = Join-Path $env:RUNNER_TEMP ('StarEra-' + $env:GITHUB_RUN_ID)
+            rtk proxy pwsh -NoProfile -File Tools/Release/Invoke-Release.ps1 -Version $env:RELEASE_VERSION -PublicKeyPath (Join-Path $keys 'public.pem') -SigningKeyPath (Join-Path $keys 'private.pem') -KeyId $env:STARERA_SIGNING_KEY_ID -OutputPath $release -EditorPath $env:STARERA_UNITY_EDITOR
+            if ($LASTEXITCODE -ne 0) { throw 'Release pipeline failed.' }
+            "STARERA_RELEASE=$release" >> $env:GITHUB_ENV
+          } finally {
+            $resolved = [IO.Path]::GetFullPath($keys)
+            if ([IO.Path]::GetRelativePath($env:RUNNER_TEMP,$resolved).StartsWith('..')) { throw 'Unsafe key cleanup path.' }
+            Remove-Item -LiteralPath $resolved -Recurse -Force
+          }
+      - name: Store verified build
+        uses: actions/upload-artifact@v4
+        with:
+          name: StarEra-${{ github.run_id }}
+          path: ${{ env.STARERA_RELEASE }}
+          if-no-files-found: error
+          retention-days: 14

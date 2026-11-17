@@ -1,0 +1,8 @@
+{
+  "name": "StarEra.PlayMode.Tests",
+  "rootNamespace": "StarEra.Tests",
+  "references": ["StarEra.Client", "StarEra.Dots", "StarEra.Simulation", "StarEra.Networking", "StarEra.Lua.Api", "StarEra.Lua.Client", "Unity.TextMeshPro", "Unity.NetCode", "Unity.Mathematics", "Unity.Collections", "Unity.Entities"],
+  "optionalUnityReferences": ["TestAssemblies"],
+  "defineConstraints": ["!UNITY_SERVER"],
+  "autoReferenced": false
+}

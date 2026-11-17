@@ -6,6 +6,12 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/StarEra/Scenes/Startup.unity
+    guid: 74d3c7f1f83c001439adfb14a1b7ed25
+  - enabled: 1
+    path: Assets/StarEra/Scenes/GrayboxCombat.unity
+    guid: 89226c77c7d690c4ab36da8ccac37d5c
+  - enabled: 0
     path: Assets/OutdoorsScene.unity
     guid: 8124e5870f4fd4c779e7a5f994e84ad1
   m_configObjects:

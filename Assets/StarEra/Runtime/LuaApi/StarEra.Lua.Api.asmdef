@@ -1,0 +1,6 @@
+{
+  "name": "StarEra.Lua.Api",
+  "rootNamespace": "StarEra.Lua",
+  "references": [],
+  "noEngineReferences": true
+}

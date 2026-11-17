@@ -10,6 +10,20 @@
 /[Rr]ecordings/
 /docs/
 
+# Code-generated Addressables configuration; rebuild with StreamingContentBuild
+/Assets/StarEra/GeneratedAddressables/
+/Assets/StarEra/GeneratedAddressables.meta
+/Assets/Addressables_Temp/
+/Assets/Addressables_Temp.meta
+
+# Pinned xLua source/native files and generated bridge; rebuild with Prepare-Lua.ps1
+/Assets/StarEra/GeneratedLua/
+/Assets/StarEra/GeneratedLua.meta
+
+# Generated IDE files
+/Assets/StarEra/GeneratedUpdates/
+/Assets/StarEra/GeneratedUpdates.meta
+
 # Generated IDE files
 /.vs/
 /.idea/

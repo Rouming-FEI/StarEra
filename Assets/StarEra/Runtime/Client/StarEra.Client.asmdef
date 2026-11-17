@@ -1,0 +1,5 @@
+{
+  "name": "StarEra.Client",
+  "rootNamespace": "StarEra.Client",
+  "references": ["StarEra.Updates", "StarEra.Simulation", "StarEra.Dots", "StarEra.Networking", "StarEra.Lua.Api", "Unity.Mathematics", "Unity.InputSystem", "UnityEngine.UI", "Unity.TextMeshPro", "Unity.Collections", "Unity.Burst", "Unity.Addressables", "Unity.ResourceManager"]
+}

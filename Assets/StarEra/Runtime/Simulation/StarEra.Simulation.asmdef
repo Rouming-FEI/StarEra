@@ -1,0 +1,6 @@
+{
+  "name": "StarEra.Simulation",
+  "rootNamespace": "StarEra.Simulation",
+  "references": ["Unity.Mathematics"],
+  "noEngineReferences": true
+}

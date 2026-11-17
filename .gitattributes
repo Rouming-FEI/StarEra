@@ -2,5 +2,8 @@
 *.unity whitespace=-blank-at-eol
 *.prefab whitespace=-blank-at-eol
 *.asset whitespace=-blank-at-eol
+*.mat whitespace=-blank-at-eol
 *.meta whitespace=-blank-at-eol
 *.wlt whitespace=-blank-at-eol
+# Preserve whitespace in Unity's unmodified TMP shader package.
+"Assets/TextMesh Pro/Shaders/**" -whitespace

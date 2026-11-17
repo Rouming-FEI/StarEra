@@ -1,0 +1,6 @@
+{
+  "name": "StarEra.Lua.Client",
+  "rootNamespace": "StarEra.Lua",
+  "references": ["StarEra.Updates", "StarEra.Lua.Api", "StarEra.Client", "StarEra.Simulation", "StarEra.Networking", "Xlua.Core", "Unity.TextMeshPro", "Unity.Mathematics", "Unity.Addressables", "Unity.ResourceManager"],
+  "defineConstraints": ["!UNITY_SERVER"]
+}
